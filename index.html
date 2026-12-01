@@ -286,22 +286,35 @@ header .sub{font-size:.72rem;color:#a5b4fc;margin-top:1px}
 </div>
 
 <div id="tab-cashflow" class="content hidden">
-  <div class="section-title">💰 الكاش فلو — كل المشاريع (قائمة + تقديرية) في شاشة واحدة</div>
+  <div class="section-title">💰 الكاش فلو — 12 قطعة نشطة (أسعار أكتوبر 2026)</div>
   <div class="kpi-grid" id="cfKpis"></div>
   <div class="chart-card" style="margin-bottom:14px">
     <div class="chart-title">توزيع الصرف الشهري + منحنى S-Curve التراكمي
       <span style="font-weight:400;font-size:.75rem;color:var(--muted);margin-right:8px">— اسحب يمين/شمال لو الفترة طويلة، ومرّر على أي عمود أو نقطة لتشوف الرقم</span>
     </div>
-    <div id="cfModeBar" style="display:flex;gap:8px;margin:4px 0 8px;font-size:.78rem"></div>
     <div id="cfChart"></div>
-    <div id="cfLegend" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:.72rem;color:var(--muted)"></div>
-  </div>
-  <div class="chart-card" style="margin-bottom:14px">
-    <div class="chart-title">📋 كل المشاريع المربوطة بالكاش فلو</div>
-    <div id="cfBreakdown"></div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:.72rem;color:var(--muted)">
+      <span style="color:#f97316">■ تشطيب داخلي (7 قطع)</span>
+      <span style="color:#eab308">■ تشطيب وجهات (4 قطع)</span>
+      <span style="color:#6366f1">■ هيكل 104K</span>
+      <span style="color:#a855f7">■ ميزانيات تقديرية</span>
+      <span style="color:#38bdf8">━ S-Curve مخطط (المحور الأيمن %)</span>
+      <span style="color:#f97316">━ S-Curve فعلي</span>
+      <span style="color:#ef4444">┆ اليوم</span>
+      <span>الأرقام تحت الأعمدة = رقم الشهر</span>
+    </div>
   </div>
   <div id="cfEstSection"></div>
-  <div id="cfNote" style="font-size:.72rem;color:var(--muted);padding:10px 14px;background:var(--card);border-radius:8px;border:1px solid var(--border)"></div>
+  <div class="chart-card" style="margin-bottom:14px">
+    <div class="chart-title">توزيع الميزانية حسب نوع العمل</div>
+    <div id="cfBreakdown"></div>
+  </div>
+  <div style="font-size:.72rem;color:var(--muted);padding:10px 14px;background:var(--card);border-radius:8px;border:1px solid var(--border)">
+    💡 <b style="color:var(--text)">المصدر:</b> جدول الكميات وطلبات الشراء — عمارة سكنية أرضي+3 — نايل للتطوير.
+    سعر الوحدة المرجعي: <b style="color:var(--accent3)">19,297 ج.م/م²</b> (600م² = 11,578,094 ج.م).
+    إجمالي 12 قطعة نشطة: <b style="color:var(--accent2)">151.26م ج.م</b>.
+    البرنامج الزمني: <b style="color:var(--text)">AHR 365 يوم عمل + 104K 70 يوم مضغوط</b>.
+  </div>
 </div>
 
 <div id="tab-financial" class="content hidden">
@@ -1471,7 +1484,6 @@ function renderUpdates(){
   }).join('');
 }
 
-function _cfSetMode(m){window._CF_MODE=m;renderCashFlow();}
 function renderCashFlow(){
   // ===== 12 Active Projects Config — من _ACTV_CFG =====
   var _ACTV=_ACTV_CFG.slice();
@@ -1672,10 +1684,6 @@ function renderCashFlow(){
   s+='<text x="'+(PL-8)+'" y="'+(PT-10)+'" text-anchor="end" font-size="9" fill="#94a3b8" font-family="Cairo,sans-serif">الصرف الشهري</text>';
   s+='<text x="'+(W-PR+8)+'" y="'+(PT-10)+'" text-anchor="start" font-size="9" fill="#38bdf8" font-family="Cairo,sans-serif">S-Curve %</text>';
   var COLORS={da5li:'#f97316',wajhat:'#eab308',k104:'#6366f1',est:'#a855f7'};
-  var PAL=['#f97316','#eab308','#6366f1','#a855f7','#22c55e','#38bdf8','#ef4444','#ec4899','#14b8a6','#84cc16','#f59e0b','#8b5cf6'];
-  var pCodes=Object.keys(_projPlan);
-  var pName={};_ACTV.forEach(function(q){pName[q.code]=q.name||q.code;});
-  try{_estList().forEach(function(e){pName['EST:'+e.id]=e.name;});}catch(_e){}
   var TLBL={da5li:'تشطيب داخلي',wajhat:'تشطيب وجهات',k104:'هيكل 104K',est:'تقديري'};
   var SHORT=['1','2','3','4','5','6','7','8','9','10','11','12'];
   var lastYr='';
@@ -1683,15 +1691,10 @@ function renderCashFlow(){
     var t=plannedByMonthType[mk];
     var bx=PL+mi*bW+bW*0.16,bw2=bW*0.68;
     var yOff=PT+cH;
-    var layers=(window._CF_MODE==='proj')
-      ? pCodes.map(function(c,ci){return {k:c,n:pName[c]||c,c:PAL[ci%PAL.length],v:(_projPlan[c]||{})[mk]||0};})
-      : ['est','k104','wajhat','da5li'].map(function(tp){return {k:tp,n:TLBL[tp],c:COLORS[tp],v:t[tp]||0};});
-    layers.forEach(function(L){
-      var val=L.v;var bh=(val/yMax)*cH;
-      if(bh>0.4){yOff-=bh;s+='<rect x="'+bx.toFixed(1)+'" y="'+yOff.toFixed(1)+'" width="'+bw2.toFixed(1)+'" height="'+bh.toFixed(1)+'" fill="'+L.c+'" rx="1.5" opacity="0.85"><title>'+L.n+' — '+mk+': '+(val/1e6).toFixed(2)+' مليون</title></rect>';}
+    ['est','k104','wajhat','da5li'].forEach(function(tp){
+      var val=t[tp]||0;var bh=(val/yMax)*cH;
+      if(bh>0.4){yOff-=bh;s+='<rect x="'+bx.toFixed(1)+'" y="'+yOff.toFixed(1)+'" width="'+bw2.toFixed(1)+'" height="'+bh.toFixed(1)+'" fill="'+COLORS[tp]+'" rx="1.5" opacity="0.85"><title>'+TLBL[tp]+' — '+mk+': '+(val/1e6).toFixed(2)+' مليون</title></rect>';}
     });
-    var av=actualByMonth[mk]||0;
-    if(av>0){var ah=Math.min(cH,(av/yMax)*cH);s+='<rect x="'+(bx+bw2*0.22).toFixed(1)+'" y="'+(PT+cH-ah).toFixed(1)+'" width="'+(bw2*0.56).toFixed(1)+'" height="'+ah.toFixed(1)+'" fill="#22c55e" stroke="#fff" stroke-width="1" rx="1.5" opacity="0.95"><title>فعلي '+mk+': '+(av/1e6).toFixed(2)+' مليون</title></rect>';}
     var mx=(PL+mi*bW+bW/2).toFixed(1);
     var mnum=parseInt(mk.split('-')[1]),yr=mk.split('-')[0];
     s+='<text x="'+mx+'" y="'+(H-PB+14)+'" text-anchor="middle" font-size="10" fill="#cbd5e1" font-family="Cairo,sans-serif"><title>'+_AR_MONTHS[mnum-1]+' '+yr+'</title>'+SHORT[mnum-1]+'</text>';
@@ -1733,47 +1736,23 @@ function renderCashFlow(){
   document.getElementById('cfChart').innerHTML='<div style="overflow-x:auto;direction:ltr;padding-bottom:6px">'+s+'</div>';
 
   if(_estTot>0){var _k=document.getElementById('cfKpis');if(_k)_k.insertAdjacentHTML('beforeend','<div class="kpi" style="border-color:#a855f7"><div class="kpi-val" style="color:#a855f7">'+(_estTot/1000000).toFixed(2)+'م</div><div class="kpi-lbl">🧮 ميزانيات تقديرية</div><div class="kpi-sub">'+_estList().length+' مشروع</div></div>');}
-  // ===== 9. Mode bar + legend + unified projects table =====
-  (function(){
-    var mode=window._CF_MODE||'type';
-    var mb=document.getElementById('cfModeBar');
-    var bs=function(on){return 'cursor:pointer;border-radius:8px;padding:5px 14px;font-family:Cairo,sans-serif;font-size:.78rem;border:1px solid var(--border);'+(on?'background:var(--accent);color:#fff':'background:var(--card);color:var(--muted)');};
-    if(mb)mb.innerHTML='<span style="color:var(--muted);align-self:center">تقسيم الأعمدة حسب:</span><button onclick="_cfSetMode(\'type\')" style="'+bs(mode!=='proj')+'">النوع</button><button onclick="_cfSetMode(\'proj\')" style="'+bs(mode==='proj')+'">كل مشروع</button>';
-    var lg=document.getElementById('cfLegend');
-    if(lg){
-      var l1=(mode==='proj')?'<span>كل لون = مشروع (مرّر على العمود لتعرف الاسم)</span>':'<span style="color:#f97316">■ تشطيب داخلي</span><span style="color:#eab308">■ تشطيب وجهات</span><span style="color:#6366f1">■ هيكل</span><span style="color:#a855f7">■ تقديري</span>';
-      lg.innerHTML=l1+'<span style="color:#22c55e">■ المنفذ الفعلي (فوق العمود)</span><span style="color:#38bdf8">━ S-Curve مخطط (المحور الأيمن %)</span><span style="color:#f97316">━ S-Curve فعلي</span><span style="color:#ef4444">┆ اليوم</span><span>الأرقام تحت الأعمدة = رقم الشهر</span>';
-    }
-    // actual per project (invoices + priced deliveries)
-    var actP={};
-    _INVOICES_DATA.forEach(function(d){var c=d.project||'—';actP[c]=(actP[c]||0)+(d.total||((d.execQty||0)*(d.unitPrice||0)));});
-    _DELIVERIES.forEach(function(d){var pr=priceMap[d.item]?(_pp(priceMap[d.item])||0):0;if(pr)actP[d.project||'—']=(actP[d.project||'—']||0)+(d.qty||0)*pr;});
-    var rows=[];
-    _ACTV.forEach(function(q){
-      var sd=(_PROJECT_DATES[q.code]||_DEF_START[q.code]||'');var psch=(typeof _NILE_PROJ_SCH!=='undefined'&&_NILE_PROJ_SCH[q.code])||{};if(psch.actualStart)sd=psch.actualStart;
-      rows.push({n:q.name||q.code,code:q.code,t:q.type,area:q.area||0,sd:sd,b:projBudgets[q.code]||0,pl:_projPlan[q.code]||{},a:actP[q.code]||0});
-    });
-    try{_estList().forEach(function(e){rows.push({n:e.name,code:'تقديري',t:'est',area:e.area||0,sd:e.start,b:+e.total||0,pl:_projPlan['EST:'+e.id]||{},a:0});});}catch(_e){}
-    var TN={da5li:'تشطيب داخلي',wajhat:'تشطيب وجهات',k104:'هيكل',est:'تقديري'};
-    var order=['k104','wajhat','da5li','est'];
-    rows.sort(function(x,y){return order.indexOf(x.t)-order.indexOf(y.t);});
-    var td=function(v,st){return '<td style="text-align:center;'+(st||'')+'">'+v+'</td>';};
-    var M=function(v){return (v/1e6).toFixed(2)+'م';};
-    var sumB=0,sumP=0,sumA=0,sumAr=0;
-    var body=rows.map(function(r){
-      var pcum=0;Object.keys(r.pl).forEach(function(mk){if(mk<=todayMk)pcum+=r.pl[mk];});
-      sumB+=r.b;sumP+=pcum;sumA+=r.a;sumAr+=r.area;
-      var pct=r.b>0?Math.round(r.a/r.b*100):0;
-      return '<tr><td><b>'+r.n+'</b><div style="font-size:.66rem;color:var(--muted)">'+r.code+'</div></td>'+
-        td('<span style="color:'+(COLORS[r.t]||'#94a3b8')+'">● '+TN[r.t]+'</span>')+td(r.area?r.area.toLocaleString('en-US'):'—')+td(r.sd||'—','font-size:.74rem')+td(M(r.b))+td(M(pcum),'color:#38bdf8')+td(M(r.a),'color:var(--green)')+
-        '<td><div style="display:flex;align-items:center;gap:6px;min-width:90px"><div style="flex:1;height:6px;background:rgba(255,255,255,.06);border-radius:4px"><div style="width:'+Math.min(100,pct)+'%;height:100%;background:var(--green);border-radius:4px"></div></div><span style="font-size:.7rem">'+pct+'%</span></div></td></tr>';
-    }).join('');
-    var el=document.getElementById('cfBreakdown');
-    if(el)el.innerHTML='<div style="overflow-x:auto"><table class="project-table"><thead><tr><th>المشروع</th><th>النوع</th><th>المساحة م²</th><th>البداية</th><th>الميزانية</th><th>مخطط حتى اليوم</th><th>منفذ</th><th>% منفذ</th></tr></thead><tbody>'+body+
-      '<tr style="background:rgba(99,102,241,.12)"><td><b>الإجمالي ('+rows.length+' مشروع)</b></td><td></td>'+td(sumAr.toLocaleString('en-US'))+'<td></td>'+td('<b>'+M(sumB)+'</b>')+td(M(sumP),'color:#38bdf8')+td(M(sumA),'color:var(--green)')+td(sumB>0?Math.round(sumA/sumB*100)+'%':'—')+'</tr></tbody></table></div>';
-    var nt=document.getElementById('cfNote');
-    if(nt)nt.innerHTML='💡 كل المشاريع (القائمة + التقديرية) متجمعة في نفس الشارت والجدول. المخطط بيتوزع على البرنامج الزمني المرتبط بكل مشروع، والمنفذ من المستخلصات والتوريدات المسجلة. إجمالي <b style="color:var(--accent2)">'+M(sumB)+'</b> على <b>'+rows.length+'</b> مشروع.';
-  })();
+  // ===== 9. Breakdown bars =====
+  var typeData=[
+    {n:'تشطيب داخلي — 7 قطع: P-003, P-004, P-005, P-015, P-021, P-034, P-035',
+     v:_ACTV.filter(function(p){return p.type==='da5li';}).reduce(function(s2,p){return s2+(projBudgets[p.code]||0);},0),c:'#f97316'},
+    {n:'تشطيب وجهات — 4 قطع: P-006, P-014, P-016, P-017',
+     v:_ACTV.filter(function(p){return p.type==='wajhat';}).reduce(function(s2,p){return s2+(projBudgets[p.code]||0);},0),c:'#eab308'},
+    {n:'هيكل جارى — 1 قطعة: P-125 (104K — برنامج مضغوط)',
+     v:projBudgets['P-125']||0,c:'#6366f1'}
+  ];
+  var maxV=Math.max.apply(null,typeData.map(function(d){return d.v;}));if(!maxV)maxV=1;
+  document.getElementById('cfBreakdown').innerHTML=typeData.map(function(p){
+    return '<div class="bar-row">'+
+      '<span class="lbl" style="width:290px;font-size:.74rem">'+p.n+'</span>'+
+      '<div class="bar-wrap"><div class="bar-fill" style="width:'+(p.v/maxV*100).toFixed(1)+'%;background:'+p.c+'"></div></div>'+
+      '<span style="width:120px;text-align:right;color:'+p.c+';font-size:.74rem;flex-shrink:0">'+(p.v/1000000).toFixed(2)+'م ('+( totalBudget>0?Math.round(p.v/totalBudget*100):0)+'%)</span>'+
+    '</div>';
+  }).join('');
   try{renderEstSection();}catch(_e){}
 }
 
