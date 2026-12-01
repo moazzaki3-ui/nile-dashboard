@@ -3436,32 +3436,43 @@ function _estDist(e){
   var sd=new Date(e.start+'T00:00:00');
   function add(d,a){var k=_estMk(d);out[k]=(out[k]||0)+a;}
   var mainStart=new Date(sd);
+  // 1) الأعمال الترابية (حفر + إحلال) — أول مرحلة
   if(earth>0&&ed>0){
     for(var i=0;i<ed;i++){var d=new Date(sd);d.setDate(d.getDate()+i);add(d,earth/ed);}
     mainStart.setDate(mainStart.getDate()+ed);
   }else if(earth>0){add(sd,earth);}
   var main=total-earth;if(main<=0)return out;
+  var by=mainStart.getFullYear(),bm=mainStart.getMonth();
+  function mAdd(off,a){add(new Date(by,bm+off,1),a);}
+  function bell(n){var w=[],t=0;for(var k=0;k<n;k++){var y=Math.pow(Math.sin((k+0.5)/n*Math.PI),0.8);w.push(y);t+=y;}return w.map(function(x){return x/t;});}
+  // 2) الهيكل — نسبة من إجمالي التكلفة تُصرف في أول N شهر بعد انتهاء الحفر
+  var sp=(e.structPct===undefined||e.structPct==='')?60:+e.structPct;
+  var sm=Math.max(1,parseInt(e.structMonths)||3);
+  var struct=Math.min(main,total*sp/100);
+  if(struct>0){var sw=bell(sm);for(var q=0;q<sm;q++)mAdd(q,struct*sw[q]);}
+  // 3) باقي التكلفة — على المدة المتبقية من برنامج التنفيذ (بعد شهور الهيكل)
+  var rest=main-struct;if(rest<=0.5)return out;
   var bl=e.baselineId&&(_NILE_BASELINES||{})[e.baselineId]?_NILE_BASELINES[e.baselineId]:null;
   if(!bl&&e.baselineId==='_ahr_local'&&typeof _getActiveBaseline==='function')bl=_getActiveBaseline();
   var phases=bl&&bl.phases&&bl.phases.length?bl.phases:null;
-  function mAdd(off,a){var d=new Date(mainStart);d.setMonth(d.getMonth()+off);add(d,a);}
+  var curve=[];
   if(phases){
     var dt=0;phases.forEach(function(p){dt+=_phDur(p);});
     if(dt>0){
       phases.forEach(function(ph){
-        var amt=main*_phDur(ph)/dt;if(amt<=0)return;
+        var amt=_phDur(ph)/dt;
         var st=Math.floor(((ph.startDay!==undefined?ph.startDay:ph.startOffset)||0)/22);
         var dm=Math.max(1,Math.ceil(_phDur(ph)/22));
-        var w=[],ws=0;for(var j=0;j<dm;j++){var x=Math.pow(Math.sin((j+0.5)/dm*Math.PI),0.8);w.push(x);ws+=x;}
-        if(ws<0.001)ws=1;
-        for(var j2=0;j2<dm;j2++)mAdd(st+j2,amt*w[j2]/ws);
+        var bw=bell(dm);
+        for(var j=0;j<dm;j++){curve[st+j]=(curve[st+j]||0)+amt*bw[j];}
       });
-      return out;
+      for(var z=0;z<curve.length;z++)curve[z]=curve[z]||0;
     }
   }
-  var nm=Math.max(1,+e.months||8),w2=[],s2=0;
-  for(var k=0;k<nm;k++){var y=Math.pow(Math.sin((k+0.5)/nm*Math.PI),0.8);w2.push(y);s2+=y;}
-  for(var k2=0;k2<nm;k2++)mAdd(k2,main*w2[k2]/s2);
+  if(!curve.length){var nm=Math.max(sm+1,+e.months||8);curve=bell(nm);}
+  var tail=curve.slice(sm);var ts=tail.reduce(function(a,b){return a+b;},0);
+  if(tail.length===0||ts<=0){tail=bell(3);ts=1;}
+  for(var r=0;r<tail.length;r++){if(tail[r]>0)mAdd(sm+r,rest*tail[r]/ts);}
   return out;
 }
 function _estList(){return Object.keys(_EST_BUD||{}).map(function(k){return _EST_BUD[k];}).filter(function(x){return x&&x.id;});}
@@ -3490,7 +3501,7 @@ function addEstBudget(){
   if(dig+fill>total){err('⚠ تكلفة الأعمال الترابية أكبر من الإجمالية');return;}
   if(dig+fill>0&&ed<=0){err('⚠ ادخل مدة الأعمال الترابية (أيام)');return;}
   var id='e'+Date.now();
-  var rec={id:id,code:pcode,area:_estArea(pcode),name:name,start:start,total:total,dig:dig,fill:fill,earthDays:ed,baselineId:g('estBl')||'',months:parseInt(g('estMonths'))||8,created:new Date().toISOString().slice(0,10)};
+  var rec={id:id,code:pcode,area:_estArea(pcode),name:name,start:start,total:total,dig:dig,fill:fill,earthDays:ed,structPct:(g('estStructPct')===''?60:Math.min(100,Math.max(0,parseFloat(g('estStructPct'))||0))),structMonths:Math.max(1,parseInt(g('estStructMonths'))||3),baselineId:g('estBl')||'',months:parseInt(g('estMonths'))||8,created:new Date().toISOString().slice(0,10)};
   _DB.ref('/est_budgets/'+id).set(rec).then(function(){_fbOk();}).catch(function(e){_fbErr('est',e);});
   _EST_BUD[id]=rec;
   ['estName','estStart','estTotal','estDig','estFill','estEarthDays'].forEach(function(i){var e=document.getElementById(i);if(e)e.value='';});
@@ -3531,7 +3542,10 @@ function renderEstSection(){
       '<div class="form-group" style="min-width:140px"><label>تكلفة الحفر</label><input type="number" id="estDig" min="0" style="'+inp+'"></div>'+
       '<div class="form-group" style="min-width:140px"><label>تكلفة الإحلال</label><input type="number" id="estFill" min="0" style="'+inp+'"></div>'+
       '<div class="form-group" style="min-width:140px"><label>مدة الأعمال الترابية (يوم)</label><input type="number" id="estEarthDays" min="0" style="'+inp+'"></div></div>'+
-      '<div class="form-row"><div class="form-group" style="flex:1.5;min-width:220px"><label>البرنامج الزمني لباقي الميزانية</label><select id="estBl" style="'+inp+'"></select></div>'+
+      '<div class="form-row"><div style="width:100%;font-size:.78rem;color:var(--accent2);font-weight:700">🏗 الهيكل (بعد الأعمال الترابية مباشرة)</div>'+
+      '<div class="form-group" style="min-width:140px"><label>نسبة الهيكل % من التكلفة</label><input type="number" id="estStructPct" value="60" min="0" max="100" style="'+inp+'"></div>'+
+      '<div class="form-group" style="min-width:140px"><label>مدة صرف الهيكل (شهر)</label><input type="number" id="estStructMonths" value="3" min="1" style="'+inp+'"></div></div>'+
+      '<div class="form-row"><div class="form-group" style="flex:1.5;min-width:220px"><label>البرنامج الزمني لباقي التكلفة (بعد الهيكل)</label><select id="estBl" style="'+inp+'"></select></div>'+
       '<div class="form-group" style="min-width:130px"><label>مدة بديلة (شهر) لو بدون برنامج</label><input type="number" id="estMonths" value="8" min="1" style="'+inp+'"></div></div>'+
       '<button onclick="addEstBudget()" style="background:var(--accent);color:#fff;border:none;border-radius:8px;padding:9px 22px;font-family:Cairo,sans-serif;font-weight:700;cursor:pointer">➕ حفظ الميزانية</button> <span id="estMsg" style="font-size:.8rem;margin-right:10px"></span></div>':'')+
       '<div id="estList"></div></div>';
@@ -3553,9 +3567,9 @@ function renderEstList(){
     var d=_estDist(e),ks=Object.keys(d).sort();
     var bl=e.baselineId&&_NILE_BASELINES[e.baselineId]?_NILE_BASELINES[e.baselineId].name:(e.baselineId==='_ahr_local'?'AHR Standard':'توزيع تلقائي '+e.months+' شهر');
     var del=canDel?((_estDelAsk===e.id)?'<button onclick="delEstBudget(\''+e.id+'\')" style="background:var(--red);color:#fff;border:none;border-radius:6px;padding:2px 8px;cursor:pointer;font-family:Cairo,sans-serif;font-size:.7rem">تأكيد الحذف</button> <button onclick="cancelEstDel()" style="background:transparent;color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:2px 8px;cursor:pointer;font-family:Cairo,sans-serif;font-size:.7rem">إلغاء</button>':'<button onclick="delEstBudget(\''+e.id+'\')" style="background:rgba(239,68,68,.2);color:var(--red);border:1px solid rgba(239,68,68,.3);border-radius:6px;padding:2px 8px;cursor:pointer">🗑</button>'):'';
-    return '<tr><td><b>'+_hqEsc(e.name)+'</b>'+(e.area?'<div style="font-size:.66rem;color:var(--muted)">'+(+e.area).toLocaleString('en-US')+' م²'+(e.total?' — '+Math.round(e.total/e.area).toLocaleString('en-US')+' ج/م²':'')+'</div>':'')+'</td><td>'+e.start+'</td><td style="text-align:center">'+_hqMoney(e.total)+'</td><td style="text-align:center">'+_hqMoney((+e.dig||0)+(+e.fill||0))+'<div style="font-size:.66rem;color:var(--muted)">'+(e.earthDays||0)+' يوم</div></td><td style="font-size:.74rem">'+_hqEsc(bl)+'</td><td style="font-size:.72rem;color:var(--muted)">'+(ks.length?ks[0]+' ← '+ks[ks.length-1]:'—')+'</td><td style="text-align:center">'+del+'</td></tr>';
+    return '<tr><td><b>'+_hqEsc(e.name)+'</b>'+(e.area?'<div style="font-size:.66rem;color:var(--muted)">'+(+e.area).toLocaleString('en-US')+' م²'+(e.total?' — '+Math.round(e.total/e.area).toLocaleString('en-US')+' ج/م²':'')+'</div>':'')+'</td><td>'+e.start+'</td><td style="text-align:center">'+_hqMoney(e.total)+'</td><td style="text-align:center">'+_hqMoney((+e.dig||0)+(+e.fill||0))+'<div style="font-size:.66rem;color:var(--muted)">'+(e.earthDays||0)+' يوم</div></td><td style="text-align:center">'+(e.structPct===undefined?60:e.structPct)+'%<div style="font-size:.66rem;color:var(--muted)">'+(e.structMonths||3)+' شهر</div></td><td style="font-size:.74rem">'+_hqEsc(bl)+'</td><td style="font-size:.72rem;color:var(--muted)">'+(ks.length?ks[0]+' ← '+ks[ks.length-1]:'—')+'</td><td style="text-align:center">'+del+'</td></tr>';
   }).join('');
-  el.innerHTML='<div style="overflow-x:auto"><table class="project-table"><thead><tr><th>المشروع</th><th>البداية</th><th>الإجمالية</th><th>الأعمال الترابية</th><th>البرنامج</th><th>فترة الصرف</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  el.innerHTML='<div style="overflow-x:auto"><table class="project-table"><thead><tr><th>المشروع</th><th>البداية</th><th>الإجمالية</th><th>الأعمال الترابية</th><th>الهيكل</th><th>البرنامج</th><th>فترة الصرف</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
 // ============ / ESTIMATED BUDGETS ============
 // ============ MONTHLY ACHIEVEMENT (الإنجاز الشهري) ============
