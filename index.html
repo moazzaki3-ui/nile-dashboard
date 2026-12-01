@@ -1660,7 +1660,7 @@ function renderCashFlow(){
     '<div class="kpi"><div class="kpi-val" style="color:var(--accent2)">'+(planC/1000000).toFixed(2)+'م</div><div class="kpi-lbl">📊 إجمالي المخطط</div><div class="kpi-sub">من البرنامج الزمني</div></div>';
 
   // ===== 8. SVG Chart =====
-  var W=720,H=320,PL=80,PR=18,PT=34,PB=56;
+  var W=720,H=320,PL=80,PR=44,PT=34,PB=56;
   var cH=H-PT-PB;
   var nM=monthKeys.length;
   var bW=(W-PL-PR)/Math.max(nM,1);var bPad=bW*0.15;
@@ -1675,6 +1675,9 @@ function renderCashFlow(){
     s+='<line x1="'+PL+'" y1="'+yg+'" x2="'+(W-PR)+'" y2="'+yg+'" stroke="rgba(255,255,255,.06)" stroke-width="1"/>';
     s+='<text x="'+(PL-6)+'" y="'+(+yg+4).toFixed(1)+'" text-anchor="end" font-size="9" fill="#8892a4" font-family="Cairo,sans-serif">'+(yv===0?'0':(yv/1000000).toFixed(0)+'م')+'</text>';
   }
+  // محور أيمن للـ S-Curve (% من إجمالي الميزانية)
+  for(var ri=0;ri<=4;ri++){var ry=(PT+cH-cH*ri/4).toFixed(1);s+='<text x="'+(W-PR+5)+'" y="'+(+ry+3).toFixed(1)+'" font-size="9" fill="#38bdf8" font-family="Cairo,sans-serif">'+(ri*25)+'%</text>';}
+  s+='<text x="'+(W-PR+5)+'" y="'+(PT-8)+'" font-size="7.5" fill="#38bdf8" font-family="Cairo,sans-serif">S-Curve</text><text x="'+(PL-6)+'" y="'+(PT-8)+'" text-anchor="end" font-size="7.5" fill="#8892a4" font-family="Cairo,sans-serif">أعمدة/شهر</text>';
   // Stacked bars: planned by type
   var COLORS={da5li:'#f97316',wajhat:'#eab308',k104:'#6366f1',est:'#a855f7'};
   monthKeys.forEach(function(mk,mi){
@@ -3507,18 +3510,19 @@ function addEstBudget(){
   var g=function(id){return ((document.getElementById(id)||{}).value||'').trim();};
   var msg=document.getElementById('estMsg');
   function err(t){if(msg){msg.style.color='var(--red)';msg.textContent=t;}}
-  var name=g('estName'),start=g('estStart'),total=parseFloat(g('estTotal'))||0;
-  if(!name){err('⚠ اكتب اسم المشروع');return;}
+  var pcode=g('estProj'),pobj=PROJECTS.find(function(p){return p.code===pcode;});
+  var name=g('estName')||(pobj?pobj.name+' ('+pobj.code+')':''),start=g('estStart'),total=parseFloat(g('estTotal'))||0;
+  if(!name){err('⚠ اختر المشروع أو اكتب اسمه');return;}
   if(!_validISO(start)){err('⚠ تاريخ البداية غير صحيح');return;}
   if(total<=0){err('⚠ ادخل التكلفة الإجمالية');return;}
   var dig=parseFloat(g('estDig'))||0,fill=parseFloat(g('estFill'))||0,ed=parseInt(g('estEarthDays'))||0;
   if(dig+fill>total){err('⚠ تكلفة الأعمال الترابية أكبر من الإجمالية');return;}
   if(dig+fill>0&&ed<=0){err('⚠ ادخل مدة الأعمال الترابية (أيام)');return;}
   var id='e'+Date.now();
-  var rec={id:id,name:name,start:start,total:total,dig:dig,fill:fill,earthDays:ed,baselineId:g('estBl')||'',months:parseInt(g('estMonths'))||8,created:new Date().toISOString().slice(0,10)};
+  var rec={id:id,code:pcode,name:name,start:start,total:total,dig:dig,fill:fill,earthDays:ed,baselineId:g('estBl')||'',months:parseInt(g('estMonths'))||8,created:new Date().toISOString().slice(0,10)};
   _DB.ref('/est_budgets/'+id).set(rec).then(function(){_fbOk();}).catch(function(e){_fbErr('est',e);});
   _EST_BUD[id]=rec;
-  ['estName','estStart','estTotal','estDig','estFill','estEarthDays'].forEach(function(i){var e=document.getElementById(i);if(e)e.value='';});
+  ['estProj','estName','estStart','estTotal','estDig','estFill','estEarthDays'].forEach(function(i){var e=document.getElementById(i);if(e)e.value='';});
   if(msg){msg.style.color='var(--green)';msg.textContent='✅ تم الحفظ وربطه بالكاش فلو';}
   renderEstList();renderCashFlow();
 }
@@ -3546,7 +3550,8 @@ function renderEstSection(){
     var canAdd=(role==='admin'||role==='editor'||role==='engineer');
     box.innerHTML='<div class="chart-card" style="margin-bottom:14px"><div class="chart-title">🧮 الميزانيات التقديرية (مشاريع قادمة) — بتتحفظ وبتدخل في الكاش فلو</div>'+
     (canAdd?'<div class="form-section"><div class="form-row">'+
-      '<div class="form-group" style="flex:1.4;min-width:170px"><label>اسم المشروع *</label><input type="text" id="estName" style="'+inp+'"></div>'+
+      '<div class="form-group" style="flex:1.4;min-width:200px"><label>المشروع (تحت/جارى الترخيص) *</label><select id="estProj" style="'+inp+'"></select></div>'+
+      '<div class="form-group" style="flex:1;min-width:160px"><label>أو اسم يدوي (اختياري)</label><input type="text" id="estName" style="'+inp+'"></div>'+
       '<div class="form-group" style="min-width:150px"><label>تاريخ البداية *</label><input type="date" id="estStart" style="'+inp+'"></div>'+
       '<div class="form-group" style="min-width:160px"><label>التكلفة الإجمالية (ج.م) *</label><input type="number" id="estTotal" min="0" style="'+inp+'"></div></div>'+
       '<div class="form-row"><div style="width:100%;font-size:.78rem;color:var(--accent2);font-weight:700">⛏ الأعمال الترابية (بتتصرف الأول — جزء من الإجمالية)</div>'+
@@ -3559,6 +3564,11 @@ function renderEstSection(){
       '<div id="estList"></div></div>';
   }
   var s=document.getElementById('estBl');if(s){var cur=s.value;s.innerHTML=_estBlOpts(cur);}
+  var sp=document.getElementById('estProj');
+  if(sp){var cv=sp.value;var LIC=['تحت الترخيص','جارى الترخيص'];
+    var o='<option value="">— اختر مشروع —</option>';
+    PROJECTS.filter(function(p){return LIC.indexOf(p.status)>=0;}).forEach(function(p){o+='<option value="'+p.code+'"'+(p.code===cv?' selected':'')+'>'+_hqEsc(p.name)+' — '+p.code+' ('+(p.status==='جارى الترخيص'?'جارى الترخيص':'تحت الترخيص')+')</option>';});
+    sp.innerHTML=o;}
   renderEstList();
 }
 function renderEstList(){
