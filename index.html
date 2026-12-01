@@ -3506,6 +3506,18 @@ function _estDist(e){
   return out;
 }
 function _estList(){return Object.keys(_EST_BUD||{}).map(function(k){return _EST_BUD[k];}).filter(function(x){return x&&x.id;});}
+function _estArea(code){
+  var pr=PROJECTS.find(function(p){return p.code===code;});
+  var a=(window._PROJ_AREAS&&window._PROJ_AREAS[code]&&window._PROJ_AREAS[code].area)||(pr&&pr.area)||0;
+  return +a||0;
+}
+function _estShowArea(){
+  var c=(document.getElementById('estProj')||{}).value||'';
+  var a=c?_estArea(c):0;
+  var el=document.getElementById('estArea');if(el)el.textContent=a?a.toLocaleString('en-US')+' م²':'—';
+  var t=parseFloat((document.getElementById('estTotal')||{}).value)||0;
+  var pm=document.getElementById('estPerM');if(pm)pm.textContent=(a&&t)?Math.round(t/a).toLocaleString('en-US')+' ج/م²':'—';
+}
 function addEstBudget(){
   var g=function(id){return ((document.getElementById(id)||{}).value||'').trim();};
   var msg=document.getElementById('estMsg');
@@ -3519,10 +3531,10 @@ function addEstBudget(){
   if(dig+fill>total){err('⚠ تكلفة الأعمال الترابية أكبر من الإجمالية');return;}
   if(dig+fill>0&&ed<=0){err('⚠ ادخل مدة الأعمال الترابية (أيام)');return;}
   var id='e'+Date.now();
-  var rec={id:id,code:pcode,name:name,start:start,total:total,dig:dig,fill:fill,earthDays:ed,baselineId:g('estBl')||'',months:parseInt(g('estMonths'))||8,created:new Date().toISOString().slice(0,10)};
+  var rec={id:id,code:pcode,area:_estArea(pcode),name:name,start:start,total:total,dig:dig,fill:fill,earthDays:ed,baselineId:g('estBl')||'',months:parseInt(g('estMonths'))||8,created:new Date().toISOString().slice(0,10)};
   _DB.ref('/est_budgets/'+id).set(rec).then(function(){_fbOk();}).catch(function(e){_fbErr('est',e);});
   _EST_BUD[id]=rec;
-  ['estProj','estName','estStart','estTotal','estDig','estFill','estEarthDays'].forEach(function(i){var e=document.getElementById(i);if(e)e.value='';});
+  ['estName','estStart','estTotal','estDig','estFill','estEarthDays'].forEach(function(i){var e=document.getElementById(i);if(e)e.value='';});
   if(msg){msg.style.color='var(--green)';msg.textContent='✅ تم الحفظ وربطه بالكاش فلو';}
   renderEstList();renderCashFlow();
 }
@@ -3550,10 +3562,12 @@ function renderEstSection(){
     var canAdd=(role==='admin'||role==='editor'||role==='engineer');
     box.innerHTML='<div class="chart-card" style="margin-bottom:14px"><div class="chart-title">🧮 الميزانيات التقديرية (مشاريع قادمة) — بتتحفظ وبتدخل في الكاش فلو</div>'+
     (canAdd?'<div class="form-section"><div class="form-row">'+
-      '<div class="form-group" style="flex:1.4;min-width:200px"><label>المشروع (تحت/جارى الترخيص) *</label><select id="estProj" style="'+inp+'"></select></div>'+
+      '<div class="form-group" style="flex:1.4;min-width:200px"><label>المشروع (تحت/جارى الترخيص) *</label><select id="estProj" onchange="_estShowArea()" style="'+inp+'"></select></div>'+
+      '<div class="form-group" style="min-width:120px"><label>المساحة (م²)</label><div id="estArea" style="padding:9px 10px;font-weight:800;color:var(--accent2)">—</div></div>'+
       '<div class="form-group" style="flex:1;min-width:160px"><label>أو اسم يدوي (اختياري)</label><input type="text" id="estName" style="'+inp+'"></div>'+
       '<div class="form-group" style="min-width:150px"><label>تاريخ البداية *</label><input type="date" id="estStart" style="'+inp+'"></div>'+
-      '<div class="form-group" style="min-width:160px"><label>التكلفة الإجمالية (ج.م) *</label><input type="number" id="estTotal" min="0" style="'+inp+'"></div></div>'+
+      '<div class="form-group" style="min-width:160px"><label>التكلفة الإجمالية (ج.م) *</label><input type="number" id="estTotal" min="0" oninput="_estShowArea()" style="'+inp+'"></div>'+
+      '<div class="form-group" style="min-width:140px"><label>التكلفة / م²</label><div id="estPerM" style="padding:9px 10px;font-weight:700;color:var(--green)">—</div></div></div>'+
       '<div class="form-row"><div style="width:100%;font-size:.78rem;color:var(--accent2);font-weight:700">⛏ الأعمال الترابية (بتتصرف الأول — جزء من الإجمالية)</div>'+
       '<div class="form-group" style="min-width:140px"><label>تكلفة الحفر</label><input type="number" id="estDig" min="0" style="'+inp+'"></div>'+
       '<div class="form-group" style="min-width:140px"><label>تكلفة الإحلال</label><input type="number" id="estFill" min="0" style="'+inp+'"></div>'+
@@ -3580,7 +3594,7 @@ function renderEstList(){
     var d=_estDist(e),ks=Object.keys(d).sort();
     var bl=e.baselineId&&_NILE_BASELINES[e.baselineId]?_NILE_BASELINES[e.baselineId].name:(e.baselineId==='_ahr_local'?'AHR Standard':'توزيع تلقائي '+e.months+' شهر');
     var del=canDel?((_estDelAsk===e.id)?'<button onclick="delEstBudget(\''+e.id+'\')" style="background:var(--red);color:#fff;border:none;border-radius:6px;padding:2px 8px;cursor:pointer;font-family:Cairo,sans-serif;font-size:.7rem">تأكيد الحذف</button> <button onclick="cancelEstDel()" style="background:transparent;color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:2px 8px;cursor:pointer;font-family:Cairo,sans-serif;font-size:.7rem">إلغاء</button>':'<button onclick="delEstBudget(\''+e.id+'\')" style="background:rgba(239,68,68,.2);color:var(--red);border:1px solid rgba(239,68,68,.3);border-radius:6px;padding:2px 8px;cursor:pointer">🗑</button>'):'';
-    return '<tr><td><b>'+_hqEsc(e.name)+'</b></td><td>'+e.start+'</td><td style="text-align:center">'+_hqMoney(e.total)+'</td><td style="text-align:center">'+_hqMoney((+e.dig||0)+(+e.fill||0))+'<div style="font-size:.66rem;color:var(--muted)">'+(e.earthDays||0)+' يوم</div></td><td style="font-size:.74rem">'+_hqEsc(bl)+'</td><td style="font-size:.72rem;color:var(--muted)">'+(ks.length?ks[0]+' ← '+ks[ks.length-1]:'—')+'</td><td style="text-align:center">'+del+'</td></tr>';
+    return '<tr><td><b>'+_hqEsc(e.name)+'</b>'+(e.area?'<div style="font-size:.66rem;color:var(--muted)">'+(+e.area).toLocaleString('en-US')+' م²'+(e.total?' — '+Math.round(e.total/e.area).toLocaleString('en-US')+' ج/م²':'')+'</div>':'')+'</td><td>'+e.start+'</td><td style="text-align:center">'+_hqMoney(e.total)+'</td><td style="text-align:center">'+_hqMoney((+e.dig||0)+(+e.fill||0))+'<div style="font-size:.66rem;color:var(--muted)">'+(e.earthDays||0)+' يوم</div></td><td style="font-size:.74rem">'+_hqEsc(bl)+'</td><td style="font-size:.72rem;color:var(--muted)">'+(ks.length?ks[0]+' ← '+ks[ks.length-1]:'—')+'</td><td style="text-align:center">'+del+'</td></tr>';
   }).join('');
   el.innerHTML='<div style="overflow-x:auto"><table class="project-table"><thead><tr><th>المشروع</th><th>البداية</th><th>الإجمالية</th><th>الأعمال الترابية</th><th>البرنامج</th><th>فترة الصرف</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
