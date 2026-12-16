@@ -1,0 +1,34 @@
+{
+  "rules": {
+    ".read": "(auth != null && auth.token.email === 'moaz@my-app-moazzaki.firebaseapp.com') || (auth != null && root.child('auth_accounts').child(auth.uid).exists())",
+    "users": {
+      ".write": "auth != null && auth.token.email === 'moaz@my-app-moazzaki.firebaseapp.com'"
+    },
+    "tab_perm": {
+      ".write": "auth != null && auth.token.email === 'moaz@my-app-moazzaki.firebaseapp.com'"
+    },
+    "role_labels": {
+      ".write": "auth != null && auth.token.email === 'moaz@my-app-moazzaki.firebaseapp.com'"
+    },
+    "section_perm": {
+      ".write": "auth != null && auth.token.email === 'moaz@my-app-moazzaki.firebaseapp.com'"
+    },
+    "extra_roles": {
+      ".write": "auth != null && auth.token.email === 'moaz@my-app-moazzaki.firebaseapp.com'"
+    },
+    "auth_accounts": {
+      ".write": "auth != null && auth.token.email === 'moaz@my-app-moazzaki.firebaseapp.com'"
+    },
+    "auth_requests": {
+      "$uid": {
+        ".write": "(auth != null && auth.token.email === 'moaz@my-app-moazzaki.firebaseapp.com') || (auth != null && auth.uid === $uid)"
+      }
+    },
+    "$other": {
+      ".write": "(auth != null && auth.token.email === 'moaz@my-app-moazzaki.firebaseapp.com') || (auth != null && root.child('auth_accounts').child(auth.uid).exists())"
+    },
+    "perm_flags": {
+      ".write": "auth != null && auth.token.email === 'moaz@my-app-moazzaki.firebaseapp.com'"
+    }
+  }
+}
