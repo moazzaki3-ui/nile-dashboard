@@ -10602,7 +10602,7 @@ function _finApply(onlyCode){
 })();
 
 // ============ ROUND 5c: estimated cost of permit-stage projects (تكلفة تقديرية للمشروعات) ============
-var _PE_ST=['جارى الترخيص','تحت الترخيص'];
+var _PE_ST=['جارى الترخيص'];
 var _PE={rate:19800,rows:{}};var _PE_INIT=false;var _PE_FILTER='';var _PE_SEARCH='';
 function _peInit(){
   if(_PE_INIT)return;_PE_INIT=true;
@@ -10638,7 +10638,7 @@ function _peSetSearch(v){_PE_SEARCH=v;renderProjEst();var i=document.getElementB
 function renderProjEst(){
   var el=document.getElementById('tab-proj_est');if(!el)return;_peInit();
   var ed=_acCanEdit();var all=_peRows();
-  var rows=all.filter(function(r){if(_PE_FILTER==='missing')return !r.area;if(_PE_FILTER&&r.status!==_PE_FILTER)return false;if(_PE_SEARCH){var q=_PE_SEARCH.toLowerCase();if((r.name+' '+r.code+' '+r.loc).toLowerCase().indexOf(q)<0)return false;}return true;});
+  var rows=all.filter(function(r){if(_PE_FILTER==='missing'&&r.area)return false;if(_PE_SEARCH){var q=_PE_SEARCH.toLowerCase();if((r.name+' '+r.code+' '+r.loc).toLowerCase().indexOf(q)<0)return false;}return true;});
   var sum=function(k){return rows.reduce(function(s,r){return s+(r[k]||0);},0);};
   var tE=sum('est'),tS=sum('str'),tF=sum('fin'),tX=sum('earth'),tA=sum('all'),tAr=sum('area');
   var miss=all.filter(function(r){return !r.area;});
@@ -10650,7 +10650,7 @@ function renderProjEst(){
     return '<tr><td style="color:var(--muted)">'+(i+1)+'</td>'
       +'<td><a href="javascript:void(0)" onclick="openProjectHub(\''+r.code+'\')" style="color:var(--accent2);font-weight:700">'+_hubEsc(r.name)+'</a><span style="display:none"> | </span> <span style="font-size:.68rem;color:var(--muted)">'+r.code+'</span></td>'
       +'<td style="font-size:.74rem">'+_hubEsc(r.loc)+'</td>'
-      +'<td><span class="status-badge '+(typeof statusClass==='function'?statusClass(r.status):'')+'">'+_hubEsc(r.status)+'</span></td>'
+      
       +(r.area?_acTd(r.area,numIn(r.code,'area',r.area,80)+(r.areaManual?'<div class="xl-skip" style="font-size:.6rem;color:var(--muted)">متعدّلة يدوي</div>':'')):'<td style="text-align:center;background:rgba(239,68,68,.08)">'+(ed?numIn(r.code,'area','',80,'اكتب المساحة'):'')+'<div style="font-size:.65rem;color:var(--red)">المساحة ناقصة</div></td>')
       +_acTd(r.est,'<b>'+_acFmt(r.est)+'</b>')
       +_acTd(r.str,_acFmt(r.str))
@@ -10659,10 +10659,10 @@ function renderProjEst(){
       +_acTd(r.all,'<b style="color:var(--green)">'+_acFmt(r.all)+'</b>')
       +'<td>'+(ed?'<input type="text" value="'+_qAttr(r.note)+'" onchange="_peSet(\''+r.code+'\',\'note\',this.value)" style="'+inp+'width:150px">':_hubEsc(r.note))+'</td></tr>';
   }).join('');
-  var foot=rows.length?'<tr style="font-weight:800;background:rgba(255,255,255,.04)"><td></td><td colspan="3">الإجمالي ('+rows.length+' مشروع)</td>'
+  var foot=rows.length?'<tr style="font-weight:800;background:rgba(255,255,255,.04)"><td></td><td colspan="2">الإجمالي ('+rows.length+' مشروع)</td>'
     +_acTd(tAr,_acFmt(tAr))+_acTd(tE,_acFmt(tE))+_acTd(tS,_acFmt(tS))+_acTd(tF,_acFmt(tF))+_acTd(tX,_acFmt(tX))+_acTd(tA,'<span style="color:var(--green)">'+_acFmt(tA)+'</span>')+'<td></td></tr>':'';
   el.innerHTML='<div class="section-title">🧮 التكلفة التقديرية للمشروعات</div>'
-    +'<div style="font-size:.8rem;color:var(--muted);margin:-4px 0 12px">المشروعات اللي في مرحلة الترخيص بتتسحب لوحدها من حالة المشروع. التكلفة التقديرية = سعر المتر × مساحة القطعة، والهيكل 60% منها والتشطيب 40%.</div>'
+    +'<div style="font-size:.8rem;color:var(--muted);margin:-4px 0 12px">المشروعات اللي حالتها "جارى الترخيص" بتتسحب لوحدها، وأول ما تغيّر حالة مشروع لـ "جارى الترخيص" بيظهر هنا على طول. لو الحالة اتغيرت تاني بيختفي، والأعمال الترابية اللي كتبتها بتفضل محفوظة له. التكلفة التقديرية = سعر المتر × مساحة القطعة، والهيكل 60% منها والتشطيب 40%.</div>'
     +'<div class="card" style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:12px;padding:12px">'
       +'<label style="font-size:.82rem;font-weight:700">سعر المتر '+(ed?'<input id="peRate" type="text" inputmode="decimal" value="'+_acFmt(_PE.rate)+'" onfocus="this.value=\''+_PE.rate+'\'" onchange="_peSetRate(this.value)" style="'+inp+'width:110px;text-align:center;font-size:.85rem;font-weight:800">':'<b>'+_acFmt(_PE.rate)+'</b>')+' ج.م / م²</label>'
       +'<span style="font-size:.74rem;color:var(--muted)">'+(ed?'سعر واحد لكل المشروعات، تقدر تغيّره من هنا':'')+'</span></div>'
@@ -10675,12 +10675,13 @@ function renderProjEst(){
       +(miss.length?'<div class="kpi red" style="cursor:pointer" onclick="_peSetFilter(\'missing\')"><div class="kpi-val" style="color:var(--red)">'+miss.length+'</div><div class="kpi-lbl">مشروع مساحته ناقصة</div><div class="kpi-sub">دوس تشوفهم</div></div>':'')
     +'</div>'
     +'<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px">'
-      +chip('','الكل ('+all.length+')')+chip('جارى الترخيص','جارى الترخيص ('+cnt('جارى الترخيص')+')')+chip('تحت الترخيص','تحت الترخيص ('+cnt('تحت الترخيص')+')')+(miss.length?chip('missing','مساحة ناقصة ('+miss.length+')'):'')
+      +chip('','الكل ('+all.length+')')+(miss.length?chip('missing','مساحة ناقصة ('+miss.length+')'):'')
       +'<input id="peSearch" type="text" placeholder="🔍 ابحث باسم المشروع أو الكود" value="'+_qAttr(_PE_SEARCH)+'" oninput="_peSetSearch(this.value)" style="'+inp+'width:220px;margin-right:auto">'
     +'</div>'
-    +(rows.length?'<div style="overflow:auto"><table class="project-table" data-xl-num="1"><thead><tr><th>#</th><th>المشروع</th><th>المنطقة</th><th>الحالة</th><th>مساحة القطعة م²</th><th>التكلفة التقديرية</th><th>الهيكل 60%</th><th>التشطيب 40%</th><th>الأعمال الترابية</th><th>التكلفة شاملة الأعمال الترابية</th><th>ملاحظات</th></tr></thead><tbody>'+body+foot+'</tbody></table></div>'
-      :'<div class="card" style="text-align:center;color:var(--muted);padding:24px">مفيش مشروعات بالحالة دي دلوقتي.</div>');
+    +(rows.length?'<div style="overflow:auto"><table class="project-table" data-xl-num="1"><thead><tr><th>#</th><th>المشروع</th><th>المنطقة</th><th>مساحة القطعة م²</th><th>التكلفة التقديرية</th><th>الهيكل 60%</th><th>التشطيب 40%</th><th>الأعمال الترابية</th><th>التكلفة شاملة الأعمال الترابية</th><th>ملاحظات</th></tr></thead><tbody>'+body+foot+'</tbody></table></div>'
+      :'<div class="card" style="text-align:center;color:var(--muted);padding:24px">مفيش مشروعات حالتها "جارى الترخيص" دلوقتي.</div>');
 }
+(function(){var o=refreshAll;refreshAll=function(){var r=o.apply(this,arguments);try{var t=document.getElementById('tab-proj_est');if(t&&!t.classList.contains('hidden'))renderProjEst();}catch(e){}return r;};})();
 
 function _qAttr(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function _qJs(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");}
