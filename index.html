@@ -1787,7 +1787,7 @@ function renderCashFlow(){
   var projBudgets={};
   _ACTV.forEach(function(p){
     // Override from schedule tab (totalCost entered by planning engineer)
-    var schOverride=(typeof _NILE_PROJ_SCH!=='undefined'&&_NILE_PROJ_SCH[p.code])?_NILE_PROJ_SCH[p.code].totalCost:0;
+    var schOverride=(typeof _NILE_PROJ_SCH!=='undefined'&&_NILE_PROJ_SCH[p.code])?_normCost(_NILE_PROJ_SCH[p.code].totalCost):0;
     if(schOverride&&schOverride>0){
       projBudgets[p.code]=schOverride;
       return;
@@ -10329,7 +10329,10 @@ function _acSet(k,f,v){
   renderActualCosts();if(typeof _qToast==='function')_qToast('✓ اتحفظ');
 }
 function _acPct(code){if(!code)return null;var u=UPDATES.find(function(x){return x.code===code;});if(u&&u.pct!=null)return +u.pct;var p=PROJECTS.find(function(x){return x.code===code;});return p&&p.pct!=null?+p.pct:null;}
-function _acBudget(r){if(r.budget)return r.budget;var cf=window._CF_LAST&&window._CF_LAST.budgets;return r.code&&cf&&cf[r.code]?cf[r.code]:0;}
+function _acBudRaw(r){var b=+r.budget||0;if(!b){var cf=window._CF_LAST&&window._CF_LAST.budgets;b=r.code&&cf&&cf[r.code]?+cf[r.code]:0;}return b;}
+// A budget below 10% of what was already spent is treated as a typo, not a budget
+function _acBudBad(r){var b=_acBudRaw(r);return b>0&&(r.total||0)>0&&b<(r.total||0)*0.1?b:0;}
+function _acBudget(r){return _acBudBad(r)?0:_acBudRaw(r);}
 function _acFmt(v){return Math.round(+v||0).toLocaleString('en-US');}
 function _acForCode(code){return Object.keys(_AC_DATA).map(function(k){return _AC_DATA[k];}).filter(function(r){return r.code===code;});}
 function _acSetFilter(v){_AC_FILTER=v;renderActualCosts();}
@@ -10465,14 +10468,14 @@ function renderActualCosts(){
   rows.sort(function(a,b){if(_AC_SORT==='perm2')return (b.area?b.total/b.area:0)-(a.area?a.total/a.area:0);if(_AC_SORT==='name')return String(a.short).localeCompare(String(b.short));if(_AC_SORT==='delta')return (dOf(b)||0)-(dOf(a)||0);return (b.total||0)-(a.total||0);});
   var T=function(f){return rows.reduce(function(s,r){return s+(+f(r)||0);},0);};
   var tM=T(function(r){return r.mat;}),tI=T(function(r){return r.inv;}),tT=T(function(r){return r.total;}),tA=T(function(r){return r.area;});
-  var bRows=rows.filter(function(r){return _acBudget(r)>0;});var tB=bRows.reduce(function(s,r){return s+_acBudget(r);},0),tBT=bRows.reduce(function(s,r){return s+(r.total||0);},0);
+  var bRows=rows.filter(function(r){return _acBudget(r)>0;});var nBad=rows.filter(function(r){return _acBudBad(r)>0;}).length;var tB=bRows.reduce(function(s,r){return s+_acBudget(r);},0),tBT=bRows.reduce(function(s,r){return s+(r.total||0);},0);
   var cmpTot=null;if(_AC_CMP&&_AC_HIST[_AC_CMP]){cmpTot=rows.reduce(function(s,r){var c=_acCmpRow(r);return s+(c?+c.t||0:0);},0);}
   var un=all.filter(function(r){return !r.code;}).length;
   var projOpts=function(sel){return '<option value="">— اختر مشروع —</option>'+PROJECTS.map(function(p){return '<option value="'+p.code+'"'+(p.code===sel?' selected':'')+'>'+p.code+' — '+_hubEsc(p.name)+' ('+_hubEsc(String(p.loc).trim())+')</option>';}).join('');};
   var inp='background:var(--bg,#0f172a);border:1px solid var(--border);color:#e2e8f0;border-radius:6px;padding:2px 6px;font-family:Cairo,sans-serif;font-size:.72rem;';
   var numIn=function(k,f,v,w){return ed?'<input type="text" inputmode="decimal" data-raw="'+(v===''?'':(+v||0))+'" value="'+(v===''?'':_acFmt(v))+'" onfocus="this.value=this.getAttribute(\'data-raw\')" onblur="if(this.value===this.getAttribute(\'data-raw\'))this.value=this.value===\'\'?\'\':_acFmt(this.value);setTimeout(renderActualCosts,60)" onchange="_acSet(\''+k+'\',\''+f+'\',this.value)" style="'+inp+'width:'+(w||105)+'px;text-align:center">':_acFmt(v);};
   var body=rows.map(function(r,i){
-    var bud=_acBudget(r),pm=r.area?r.total/r.area:0;var sk=_acSKey(r);var open=!!_AC_OPEN[sk];var c=_acCmpRow(r);
+    var bud=_acBudget(r),bBad=_acBudBad(r),pm=r.area?r.total/r.area:0;var sk=_acSKey(r);var open=!!_AC_OPEN[sk];var c=_acCmpRow(r);
     return '<tr'+(open?' style="background:rgba(99,102,241,.08)"':'')+'><td style="white-space:nowrap"><button type="button" onclick="_acToggle(\''+sk+'\')" title="التفاصيل" style="background:none;border:1px solid var(--border);color:var(--accent2);border-radius:6px;cursor:pointer;padding:0 6px;font-size:.8rem">'+(open?'▾':'◂')+'</button> <span style="color:var(--muted)">'+(i+1)+'</span></td>'
       +'<td style="cursor:pointer" onclick="_acToggle(\''+sk+'\')"><b>'+_hubEsc(r.short||'')+'</b><span style="display:none"> | </span><div style="font-size:.64rem;color:var(--muted);max-width:230px">'+_hubEsc(r.name)+'</div>'
       +'<div class="xl-skip" style="display:flex;height:6px;border-radius:3px;overflow:hidden;margin-top:4px;max-width:200px;gap:1px">'+_acCatList().filter(function(cc){return r.cats&&r.cats[cc]&&r.cats[cc].t>0;}).map(function(cc){return '<span title="'+_acEsc(cc)+' '+_acFmt(r.cats[cc].t)+'" style="flex:'+r.cats[cc].t+';background:'+_acCatCol(cc)+'"></span>';}).join('')+'</div></td>'
@@ -10483,8 +10486,8 @@ function renderActualCosts(){
       +(_AC_CMP?'<td style="text-align:center;font-size:.72rem">'+(c?_acDelta(r.total||0,+c.t||0):'<span style="color:var(--muted)">جديد</span>')+'</td>':'')
       +_acTd(r.area,numIn(r._k,'area',r.area,70))
       +(pm?_acTd(_acR2(pm),_acFmt(pm)):'<td style="text-align:center">—</td>')
-      +(bud?'<td data-t="n" data-v="'+bud+'" style="text-align:center">':'<td style="text-align:center">')+(ed?numIn(r._k,'budget',r.budget||'',105)+(r.budget?'':(bud?'<div class="xl-skip" style="font-size:.62rem;color:var(--muted)">من الكاش فلو: '+_acFmt(bud)+'</div>':'')):(bud?_acFmt(bud):'—'))+'</td>'
-      +(function(){if(!bud)return '<td style="text-align:center;color:var(--muted)">—</td>';var used=r.total/bud*100,pg=_acPct(r.code);var bad=used>100||(pg!=null&&used>pg+10);
+      +(bud?'<td data-t="n" data-v="'+bud+'" style="text-align:center">':'<td style="text-align:center">')+(ed?numIn(r._k,'budget',r.budget||'',105)+(r.budget?'':(bud?'<div class="xl-skip" style="font-size:.62rem;color:var(--muted)">من الكاش فلو: '+_acFmt(bud)+'</div>':'')):(bud?_acFmt(bud):'—'))+(bBad?'<div class="xl-skip" style="font-size:.64rem;color:var(--orange)">⚠️ الميزانية المسجلة '+_acFmt(bBad)+(r.budget?'':' (من الكاش فلو)')+' أقل من المصروف بكتير، راجعها</div>':'')+'</td>'
+      +(function(){if(bBad)return '<td style="text-align:center;color:var(--orange);font-size:.72rem">⚠️ راجع الميزانية</td>';if(!bud)return '<td style="text-align:center;color:var(--muted)">—</td>';var used=r.total/bud*100,pg=_acPct(r.code);var bad=used>100||(pg!=null&&used>pg+10);
         return '<td style="text-align:center;color:'+(bad?'var(--red)':'var(--green)')+'"><b>'+used.toFixed(1)+'%</b>'+(pg!=null?'<div class="xl-skip" style="font-size:.62rem;color:var(--muted)">الإنجاز '+pg+'%</div>':'')+(used>100?'<div class="xl-skip" style="font-size:.62rem">زيادة '+_acFmt(r.total-bud)+'</div>':'')+'</td>';})()
       +'<td>'+(ed?'<input type="text" value="'+_qAttr(r.note||'')+'" onchange="_acSet(\''+r._k+'\',\'note\',this.value)" style="'+inp+'width:130px">':_hubEsc(r.note||''))+'</td></tr>'
       +(open?_acDrillHtml(r):'');
@@ -10502,7 +10505,7 @@ function renderActualCosts(){
       +'<div class="kpi orange"><div class="kpi-val" style="font-size:1.05rem">'+_acM(tI)+'</div><div class="kpi-lbl">المستخلصات</div><div class="kpi-sub">'+_acFmt(tI)+' • '+(tT?(tI/tT*100).toFixed(1):0)+'% من الإجمالي</div></div>'
       +'<div class="kpi"><div class="kpi-val" style="font-size:1.05rem">'+(cmpTot!=null?(tT-cmpTot>=0?'+':'')+_acM(tT-cmpTot):'—')+'</div><div class="kpi-lbl">'+(_AC_CMP?'الزيادة عن '+_acMonthLbl(_AC_CMP):'التغير الشهري')+'</div><div class="kpi-sub">'+(cmpTot?_acFmt(tT-cmpTot)+' • '+((tT-cmpTot)/cmpTot*100).toFixed(1)+'%':(hms.length<2?'بيظهر من الشهر الجاي':''))+'</div></div>'
       +'<div class="kpi"><div class="kpi-val" style="font-size:1.05rem">'+(tA?_acFmt(tT/tA):'—')+'</div><div class="kpi-lbl">متوسط تكلفة م² الأرض</div></div>'
-      +'<div class="kpi"><div class="kpi-val" style="font-size:1.05rem;color:'+(tBT>tB?'var(--red)':'var(--accent2)')+'">'+(tB?(tBT/tB*100).toFixed(1)+'%':'—')+'</div><div class="kpi-lbl">المصروف من الميزانية</div><div class="kpi-sub">'+(tB?bRows.length+' مبنى ليهم ميزانية':'اكتب الميزانية في الجدول')+'</div></div></div>'
+      +'<div class="kpi"><div class="kpi-val" style="font-size:1.05rem;color:'+(tBT>tB?'var(--red)':'var(--accent2)')+'">'+(tB?(tBT/tB*100).toFixed(1)+'%':'—')+'</div><div class="kpi-lbl">المصروف من الميزانية</div><div class="kpi-sub">'+(tB?bRows.length+' مبنى ليهم ميزانية':'اكتب الميزانية في الجدول')+(nBad?' • <span style="color:var(--orange)">'+nBad+' ميزانية محتاجة مراجعة</span>':'')+'</div></div></div>'
       +'<div class="form-row" style="margin-bottom:10px;gap:10px;flex-wrap:wrap"><select onchange="_acSetFilter(this.value)" style="'+inp+'padding:5px 8px">'+regOpts+'</select>'
       +'<input id="acSearch" placeholder="🔍 ابحث باسم المبنى أو الكود..." value="'+_qAttr(_AC_SEARCH)+'" oninput="_acSetSearch(this.value)" style="'+inp+'padding:5px 8px;min-width:220px">'
       +'<select onchange="_acSetSort(this.value)" style="'+inp+'padding:5px 8px"><option value="total"'+(_AC_SORT==='total'?' selected':'')+'>ترتيب: الأعلى تكلفة</option><option value="perm2"'+(_AC_SORT==='perm2'?' selected':'')+'>ترتيب: الأعلى تكلفة/م²</option>'+(_AC_CMP?'<option value="delta"'+(_AC_SORT==='delta'?' selected':'')+'>ترتيب: الأكتر زيادة عن الشهر اللي فات</option>':'')+'<option value="name"'+(_AC_SORT==='name'?' selected':'')+'>ترتيب: الاسم</option></select>'
