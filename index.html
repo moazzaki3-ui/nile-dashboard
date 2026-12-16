@@ -1003,6 +1003,7 @@ function _initTabPermListener(){
   });
 }
 const _ROLE_FORCED_TABS={
+  editor:['proj_est'],engineer:['proj_est'], // r9: Moaz asked the technical office to edit the estimated cost inputs
   nile_purchasing:['warehouse','purchases','nile_wh','nile_pr','nile_del'],
   nile_storekeeper:['warehouse','purchases','nile_wh','nile_pr','nile_del']
 };
@@ -1059,7 +1060,7 @@ function renderTabPermissions(){
     +roles.map(r=>'<th style="text-align:center;padding:8px 6px;font-size:.75rem">'+r.label+'</th>').join('')+'</tr>';
   const rows=_TABS_CONFIG.map(t=>{
     const cells=roles.map(r=>{
-      const chk=(t.id==='portfolio'?(p[t.id]&&p[t.id][r.id]===true):(t.id==='actual_costs'||t.id==='proj_est'||t.id==='proj_cash')?_acAllowed(p[t.id],r.id):(p[t.id]===undefined||p[t.id][r.id]!==false))?'checked':'';
+      const chk=((_ROLE_FORCED_TABS[r.id]||[]).includes(t.id))?'checked disabled title="مفتوحة دايماً للدور ده"':(t.id==='portfolio'?(p[t.id]&&p[t.id][r.id]===true):(t.id==='actual_costs'||t.id==='proj_est'||t.id==='proj_cash')?_acAllowed(p[t.id],r.id):(p[t.id]===undefined||p[t.id][r.id]!==false))?'checked':'';
       return '<td style="text-align:center"><input type="checkbox" id="tp_'+t.id+'_'+r.id+'" '+chk+'></td>';
     }).join('');
     return '<tr><td style="padding:7px 12px;font-size:.82rem"><b>'+t.label+'</b></td>'
@@ -1342,7 +1343,7 @@ function showTab(t){
   if(t==='estimated'||t==='monthly_ach')t='projects'; // r7b: these tabs were removed from the projects group
   // Permission guard: block restricted tabs even when called programmatically (e.g. KPI links)
   const _sRole=window._CURRENT_ROLE||'viewer';
-  if(_sRole!=='admin'){
+  if(_sRole!=='admin'&&!(_ROLE_FORCED_TABS[_sRole]||[]).includes(t)){ // r9: forced tabs skip the guard
     if(t==='admin')return; // لوحة الإدارة للأدمن بس
     const _sPerm=_getTabPerm();
     const _sPr=_sPerm[t];
@@ -10434,19 +10435,23 @@ function _peArea(code){var r=_PE.rows[code]||{};if(r.area!=null&&r.area!=='')ret
 function _peRows(){
   return PROJECTS.filter(function(p){return _PE_ST.indexOf(p.status)>=0;}).map(function(p){
     var r=_PE.rows[p.code]||{};var area=_peArea(p.code);var est=_acR2(area*_PE.rate);var earth=+r.earth||0;
-    return {code:p.code,name:p.name,loc:p.locLabel||p.loc||'',status:p.status,area:area,areaManual:r.area!=null&&r.area!=='',est:est,str:_acR2(est*0.6),fin:_acR2(est*0.4),earth:earth,all:_acR2(est+earth),note:r.note||'',start:r.start||'',repl:!!r.repl};
+    return {code:p.code,name:p.name,loc:p.locLabel||p.loc||'',status:p.status,area:area,areaManual:r.area!=null&&r.area!=='',est:est,str:_acR2(est*0.6),fin:_acR2(est*0.4),earth:earth,all:_acR2(est+earth),note:r.note||'',start:r.start||'',repl:!!r.repl,edur:(r.edur!=null&&+r.edur>0)?+r.edur:null};
   });
 }
+// r9: the technical office (manager + engineers) can edit the inputs; the price per m2 stays with the admin
+var _PE_TEAM=['editor','engineer'];
+function _peCanEdit(){var r=window._CURRENT_ROLE||'viewer';return _acCanEdit()||_PE_TEAM.indexOf(r)>=0;}
 function _peSet(code,f,v){
-  if(!_acCanEdit())return;var upd={};
+  if(!_peCanEdit())return;var upd={};
   if(f==='note'){upd.note=v;}
   else if(f==='start'){upd.start=(typeof _pcParse==='function'&&_pcParse(v)!=null)?String(v):null;}
   else if(f==='repl'){upd.repl=!!v;}
+  else if(f==='edur'){var dn=_acR2(_acNum(v));upd.edur=(String(v).trim()===''||!(dn>0)||dn>36)?null:dn;}
   else if(f==='area'){upd.area=(String(v).trim()==='')?null:_acR2(_acNum(v));}
   else{upd[f]=_acR2(_acNum(v));}
   _PE.rows[code]=Object.assign({},_PE.rows[code]||{},upd);
   _DB.ref('/proj_est/rows/'+code).update(upd).then(function(){_fbOk();}).catch(function(err){_fbErr('proj_est',err);});
-  addChangelog('التكلفة التقديرية — '+code+' — '+({area:'مساحة القطعة',earth:'الأعمال الترابية',note:'ملاحظات',start:'تاريخ البداية',repl:'إحلال'}[f]||f)+': '+(f==='repl'?(v?'نعم':'لا'):(v===''||v==null?'—':v)));
+  addChangelog('التكلفة التقديرية — '+code+' — '+({area:'مساحة القطعة',earth:'الأعمال الترابية',note:'ملاحظات',start:'تاريخ البداية',repl:'إحلال',edur:'المدة المتوقعة للأعمال الترابية'}[f]||f)+': '+(f==='repl'?(v?'نعم':'لا'):(v===''||v==null?'—':v)));
   setTimeout(function(){renderProjEst();if(typeof renderProjCash==='function')renderProjCash();if(typeof _cfRefresh==='function')_cfRefresh();},30);
 }
 function _peSetRate(v){
@@ -10460,7 +10465,7 @@ function _peSetFilter(v){_PE_FILTER=v;renderProjEst();}
 function _peSetSearch(v){_PE_SEARCH=v;renderProjEst();var i=document.getElementById('peSearch');if(i){i.focus();i.setSelectionRange(v.length,v.length);}}
 function renderProjEst(){
   var el=document.getElementById('tab-proj_est');if(!el)return;_peInit();
-  var ed=_acCanEdit();var all=_peRows();
+  var ed=_peCanEdit(),edR=_acCanEdit();var all=_peRows();var _role=window._CURRENT_ROLE||'viewer';var canPC=_acAllowed(_getTabPerm()['proj_cash'],_role);
   var rows=all.filter(function(r){if(_PE_FILTER==='missing'&&r.area)return false;if(_PE_SEARCH){var q=_PE_SEARCH.toLowerCase();if((r.name+' '+r.code+' '+r.loc).toLowerCase().indexOf(q)<0)return false;}return true;});
   var sum=function(k){return rows.reduce(function(s,r){return s+(r[k]||0);},0);};
   var tE=sum('est'),tS=sum('str'),tF=sum('fin'),tX=sum('earth'),tA=sum('all'),tAr=sum('area');
@@ -10480,16 +10485,16 @@ function renderProjEst(){
       +_acTd(r.fin,_acFmt(r.fin))
       +_acTd(r.earth,numIn(r.code,'earth',r.earth||'',110,'يدوي'))
       +_acTd(r.all,'<b style="color:var(--green)">'+_acFmt(r.all)+'</b>')
-      +'<td>'+_pcStartIn(r,ed,inp)+'</td><td style="text-align:center">'+_pcReplIn(r,ed)+'</td>'
+      +'<td>'+_pcStartIn(r,ed,inp)+'</td><td style="text-align:center">'+_pcReplIn(r,ed)+'</td><td style="text-align:center">'+_pcDurIn(r,ed,inp)+'</td>'
       +'<td>'+(ed?'<input type="text" value="'+_qAttr(r.note)+'" onchange="_peSet(\''+r.code+'\',\'note\',this.value)" style="'+inp+'width:150px">':_hubEsc(r.note))+'</td></tr>';
   }).join('');
   var foot=rows.length?'<tr style="font-weight:800;background:rgba(255,255,255,.04)"><td></td><td colspan="2">الإجمالي ('+rows.length+' مشروع)</td>'
-    +_acTd(tAr,_acFmt(tAr))+_acTd(tE,_acFmt(tE))+_acTd(tS,_acFmt(tS))+_acTd(tF,_acFmt(tF))+_acTd(tX,_acFmt(tX))+_acTd(tA,'<span style="color:var(--green)">'+_acFmt(tA)+'</span>')+'<td></td><td></td><td></td></tr>':'';
+    +_acTd(tAr,_acFmt(tAr))+_acTd(tE,_acFmt(tE))+_acTd(tS,_acFmt(tS))+_acTd(tF,_acFmt(tF))+_acTd(tX,_acFmt(tX))+_acTd(tA,'<span style="color:var(--green)">'+_acFmt(tA)+'</span>')+'<td></td><td></td><td></td><td></td></tr>':'';
   el.innerHTML='<div class="section-title">🧮 التكلفة التقديرية للمشروعات</div>'
     +'<div style="font-size:.8rem;color:var(--muted);margin:-4px 0 12px">المشروعات اللي حالتها "جارى الترخيص" بتتسحب لوحدها، وأول ما تغيّر حالة مشروع لـ "جارى الترخيص" بيظهر هنا على طول. لو الحالة اتغيرت تاني بيختفي، والأعمال الترابية اللي كتبتها بتفضل محفوظة له. التكلفة التقديرية = سعر المتر × مساحة القطعة، والهيكل 60% منها والتشطيب 40%.</div>'
     +'<div class="card" style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:12px;padding:12px">'
-      +'<label style="font-size:.82rem;font-weight:700">سعر المتر '+(ed?'<input id="peRate" type="text" inputmode="decimal" value="'+_acFmt(_PE.rate)+'" onfocus="this.value=\''+_PE.rate+'\'" onchange="_peSetRate(this.value)" style="'+inp+'width:110px;text-align:center;font-size:.85rem;font-weight:800">':'<b>'+_acFmt(_PE.rate)+'</b>')+' ج.م / م²</label>'
-      +'<span style="font-size:.74rem;color:var(--muted)">'+(ed?'سعر واحد لكل المشروعات، تقدر تغيّره من هنا':'')+'</span><button type="button" class="form-btn" onclick="showTab(\'proj_cash\')" style="margin-right:auto">💸 الاحتياجات المالية الشهرية ↗</button></div>'
+      +'<label style="font-size:.82rem;font-weight:700">سعر المتر '+(edR?'<input id="peRate" type="text" inputmode="decimal" value="'+_acFmt(_PE.rate)+'" onfocus="this.value=\''+_PE.rate+'\'" onchange="_peSetRate(this.value)" style="'+inp+'width:110px;text-align:center;font-size:.85rem;font-weight:800">':'<b>'+_acFmt(_PE.rate)+'</b>')+' ج.م / م²</label>'
+      +'<span style="font-size:.74rem;color:var(--muted)">'+(edR?'سعر واحد لكل المشروعات، تقدر تغيّره من هنا':(ed?'سعر المتر بيتغيّر من الأدمن بس':''))+'</span>'+(canPC?'<button type="button" class="form-btn" onclick="showTab(\'proj_cash\')" style="margin-right:auto">💸 الاحتياجات المالية الشهرية ↗</button>':'')+'</div>'
     +'<div class="kpi-grid" style="margin-bottom:12px">'
       +'<div class="kpi blue"><div class="kpi-val" style="font-size:1.05rem">'+_acM(tE)+'</div><div class="kpi-lbl">التكلفة التقديرية</div><div class="kpi-sub">'+_acFmt(tE)+' ج.م • '+rows.length+' مشروع</div></div>'
       +'<div class="kpi orange"><div class="kpi-val" style="font-size:1.05rem">'+_acM(tS)+'</div><div class="kpi-lbl">الهيكل 60%</div><div class="kpi-sub">'+_acFmt(tS)+'</div></div>'
@@ -10502,7 +10507,7 @@ function renderProjEst(){
       +chip('','الكل ('+all.length+')')+(miss.length?chip('missing','مساحة ناقصة ('+miss.length+')'):'')
       +'<input id="peSearch" type="text" placeholder="🔍 ابحث باسم المشروع أو الكود" value="'+_qAttr(_PE_SEARCH)+'" oninput="_peSetSearch(this.value)" style="'+inp+'width:220px;margin-right:auto">'
     +'</div>'
-    +(rows.length?'<div style="overflow:auto"><table class="project-table" data-xl-num="1"><thead><tr><th>#</th><th>المشروع</th><th>المنطقة</th><th>مساحة القطعة م²</th><th>التكلفة التقديرية</th><th>الهيكل 60%</th><th>التشطيب 40%</th><th>الأعمال الترابية</th><th>التكلفة شاملة الأعمال الترابية</th><th>تاريخ البداية</th><th>إحلال</th><th>ملاحظات</th></tr></thead><tbody>'+body+foot+'</tbody></table></div>'
+    +(rows.length?'<div style="overflow:auto"><table class="project-table" data-xl-num="1"><thead><tr><th>#</th><th>المشروع</th><th>المنطقة</th><th>مساحة القطعة م²</th><th>التكلفة التقديرية</th><th>الهيكل 60%</th><th>التشطيب 40%</th><th>الأعمال الترابية</th><th>التكلفة شاملة الأعمال الترابية</th><th>تاريخ البداية</th><th>إحلال</th><th>المدة المتوقعة<div style="font-size:.62rem;font-weight:400;color:var(--muted)">للحفر والإحلال (شهر)</div></th><th>ملاحظات</th></tr></thead><tbody>'+body+foot+'</tbody></table></div>'
       :'<div class="card" style="text-align:center;color:var(--muted);padding:24px">مفيش مشروعات حالتها "جارى الترخيص" دلوقتي.</div>');
 }
 (function(){var o=refreshAll;refreshAll=function(){var r=o.apply(this,arguments);try{var t=document.getElementById('tab-proj_est');if(t&&!t.classList.contains('hidden'))renderProjEst();}catch(e){}return r;};})();
@@ -10523,7 +10528,7 @@ function _pcSpread(out,amt,a,b){if(!(amt>0)||!(b>a))return;var cur=a;while(cur<b
 function _pcPlan(r){
   var s=_pcParse(r.start);if(s==null)return null;var D=_pcDur();
   var fm=D.mas+D.pla+D.gen;var finPer=fm>0?r.fin/fm:0;
-  var ph=[{id:'earth',n:'أعمال ترابية'+(r.repl?' (إحلال)':''),m:r.repl?D.er:D.en,amt:r.earth,k:'earth'},
+  var ph=[{id:'earth',n:'أعمال ترابية'+(r.repl?' (إحلال)':''),m:(r.edur>0?r.edur:(r.repl?D.er:D.en)),amt:r.earth,k:'earth'},
     {id:'str',n:'الهيكل الخرساني',m:D.str,amt:r.str,k:'str'},
     {id:'mas',n:'مباني',m:D.mas,amt:finPer*D.mas,k:'fin'},
     {id:'pla',n:'بياض',m:D.pla,amt:finPer*D.pla,k:'fin'},
@@ -10613,6 +10618,11 @@ function _pcToggle(m){_PC_OPEN[m]=!_PC_OPEN[m];renderProjCash();}
 function _pcStartIn(r,ed,inp){
   if(!ed)return r.start?_pcDate(_pcParse(r.start)):'<span style="color:var(--muted)">—</span>';
   return '<input type="date" value="'+_qAttr(r.start||'')+'" onchange="_peSet(\''+r.code+'\',\'start\',this.value)" style="'+inp+'width:128px">';
+}
+// r9: per-project expected earthworks/replacement duration in months; empty = default (3 with replacement, 0.5 without)
+function _pcDurIn(r,ed,inp){var D=_pcDur();var def=r.repl?D.er:D.en;
+  if(!ed)return r.edur?'<b>'+r.edur+'</b> شهر':'<span style="color:var(--muted)">'+def+' شهر (افتراضي)</span>';
+  return '<input type="text" inputmode="decimal" value="'+(r.edur||'')+'" placeholder="'+def+' (افتراضي)" title="بالشهور، مثلاً 0.5 = أسبوعين. سيبه فاضي يرجع للافتراضي" onchange="_peSet(\''+r.code+'\',\'edur\',this.value)" style="'+inp+'width:90px;text-align:center">';
 }
 function _pcReplIn(r,ed){
   if(!ed)return r.repl?'نعم':'لا';
