@@ -660,21 +660,13 @@ _DB.ref('.info/connected').on('value',function(snap){
 const _AU={u:'moaz',h:'8f731184eb87302005d3ec384e22d8906b2ae7529f09752134ae00e19dbca195',role:'admin',name:'Eng. Moaz Zaki'};
 const _UK='nile_auth_users',_SK='nile_auth_session';
 // مستخدمون ثابتون في الكود — يشتغلوا على أي جهاز
+const _REMOVED_USERS=['khaled','ibrahim','hady','maged','mohamedtaher','abdelrahman','ahmedgab','ahmedrezk','eslam']; // accounts removed on Moaz's request; blocked even if a saved record exists
 const _STATIC_USERS=[
   {username:'huseiny',    h:'7bdf3d9ff933eb24c1130423c3d49d9142504250ba74e42e9ce28f61aa7548be',fullname:'الحسيني',      role:'editor'},
-  {username:'khaled',     h:'f8cfa017305c5fcddb3c88387b8fb16e8c77ab9423012a40109da5c2336525d0',fullname:'خالد عمر',     role:'supervisor'},
-  {username:'ibrahim',    h:'6d00e385eed3f5223a1e8a7d56fbda3800178b1f47c818f16d89fc46011321a6',fullname:'ابراهيم',       role:'supervisor'},
-  {username:'hady',       h:'ec8ad2c84623aede0686a9a5aa81a606ffc708cc09311c020abd094139ff7302',fullname:'هادي',          role:'supervisor'},
-  {username:'maged',      h:'f896b4c47b4a8007c88243b56963ffbf256cc354c40a92617b387f84ceb97231',fullname:'ماجد',          role:'supervisor'},
-  {username:'mohamedtaher',h:'727e1fda6a4ae6c513d65070e5365f92c4ae7297a9a067c0a978cc162b43df31',fullname:'م/محمد طاهر', role:'chairman'},
   {username:'ahmedalaa',  h:'2151ea1ff5e8e4871d107f7f9bc3c6a0f49bf01c4ef5672d928550fb4f048e29',fullname:'احمد علاء',     role:'engineer'},
-  {username:'abdelrahman',h:'74a2798a347ff8fd5fb8cddd8224ab2a26ef912e20cdd1d5cd6fbe586efd1126',fullname:'عبد الرحمن',   role:'supervisor'},
   {username:'eman',       h:'20b87051f510b24b02a80b29b286c25ce2bf8b544ea92da1ddb220808ed1f552',fullname:'ايمان',         role:'engineer'},
   {username:'farah',      h:'37e10e93cd79433e2063f20ccd5207ad03f198645eb24da2717538686cc74db5',fullname:'فرح',           role:'engineer'},
   {username:'ammar',      h:'fc8a40ddd6467fd220c360b3bb853c9aa1ea8abd9cba7c45894632b601aa6e34',fullname:'عمار',          role:'engineer'},
-  {username:'ahmedgab',  h:'60e8d3ea5993acfc3256935f4e722d88ceb0465f54ba8e4bbb87b166416f6ef5',fullname:'احمد جاب الله', role:'nile_purchasing'},
-  {username:'ahmedrezk', h:'d463d3e82fb3c0ed796ea52a4a4e64d6180f9c8a0a2b4f8e65594e5ab729e77a',fullname:'احمد رزق',      role:'nile_purchasing'},
-  {username:'eslam',     h:'41056291fb597090465dd842491f02ce01becc4ee118ac957398a4219c5a8fe4',fullname:'إسلام',         role:'nile_storekeeper'},
 ];
 let _fbUsersCache=[];let _fbUsersInit=false;
 function _getUsers(){return _fbUsersCache;}
@@ -720,6 +712,7 @@ function _initUsersListener(){
   });
 }
 async function _checkCreds(u,p){
+  if(_REMOVED_USERS.includes(String(u||'').trim()))return null;
   const h=await _hashPw(u,p);if(!h)return null;
   // A record saved from the admin panel wins over the built-in one (so changed passwords really replace old ones)
   const dy=_fbUsersCache.find(r=>r.username===u&&(r.h||r.password));
@@ -837,7 +830,7 @@ function applyPermissions(role){
   }
 }
 function _setSession(s){try{localStorage.setItem(_SK,JSON.stringify({...s,exp:Date.now()+86400000*7}));}catch(e){}}
-function _getSession(){try{const s=JSON.parse(localStorage.getItem(_SK)||'null');if(s&&s.exp>Date.now())return s;}catch(e){}return null;}
+function _getSession(){try{const s=JSON.parse(localStorage.getItem(_SK)||'null');if(s&&_REMOVED_USERS.includes(s.username)){localStorage.removeItem(_SK);return null;}if(s&&s.exp>Date.now())return s;}catch(e){}return null;}
 function _clearSession(){try{localStorage.removeItem(_SK);}catch(e){}}
 async function doLogin(){
   const u=document.getElementById('loginUser').value.trim();
@@ -933,7 +926,7 @@ function renderAdminPanel(){
   _renderExtraRolesAdmin();
   // Merge all users: Firebase overrides first, then static users not yet in Firebase
   const fbNames=new Set(_fbUsersCache.map(u=>u.username));
-  const users=[..._fbUsersCache,..._STATIC_USERS.filter(u=>!fbNames.has(u.username))];
+  const users=[..._fbUsersCache,..._STATIC_USERS.filter(u=>!fbNames.has(u.username))].filter(u=>!_REMOVED_USERS.includes(u.username));
   let html='';
   if(users.length===0){
     html='<p style="color:var(--muted);font-size:.82rem;padding:10px 0">لا يوجد مستخدمون بعد.<br>المسؤول <b style="color:var(--text)">'+_AU.u+'</b> يستطيع دائماً الدخول.</p>';
