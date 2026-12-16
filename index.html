@@ -7770,7 +7770,7 @@ var _schedSubTab='summary';
 const _STATUS_PCT={
   'تحت الترخيص':0,'جارى الترخيص':1,
   'جارى اعمال الهيكل':33,'جارى تشطيب الوجهات':62,
-  'جارى التشطيب الداخلي':77,'تم الانتهاء من الاعمال':93,
+  'جارى التشطيب الداخلي':77,'تم الانتهاء من الاعمال':95,
   'جارى تركيب الأبواب':95,'جارى اللاندسكيب':97,
   'جارى تركيب العدادات':98,'جارى صب الجراج':96
 };
@@ -10359,23 +10359,28 @@ function _acLoadItems(sk){
 function _acFilterReg(g){_AC_FILTER=(_AC_FILTER===g?'':g);renderActualCosts();}
 // ---- SVG charts (no external library) ----
 function _acEsc(s){return _hubEsc(s);}
-// horizontal bars, right-to-left: label on the right, bar grows to the left
+// horizontal bars as HTML rows (RTL): name on the right, bar grows leftwards, total on the left
+function _acTip(ev,el){if(ev)ev.stopPropagation();var box=el.closest('.ac-chart');if(!box)return;var t=box.querySelector('.ac-tip');if(t){t.textContent=el.getAttribute('data-tip')||'';t.style.visibility='visible';}}
 function _acHBars(rows,opt){
-  opt=opt||{};var W=560,lw=opt.lw||120,vw=110,rowH=26,gap=8,top=4;
+  opt=opt||{};var lw=opt.lw||130;
   var max=Math.max.apply(null,rows.map(function(r){return r.parts.reduce(function(s,p){return s+Math.max(0,p.v);},0);}).concat([1]));
-  var bw=W-lw-vw-16;var H=top+rows.length*(rowH+gap);
-  var g=rows.map(function(r,i){
-    var y=top+i*(rowH+gap);var x=W-lw-8;var tot=r.parts.reduce(function(s,p){return s+Math.max(0,p.v);},0);
-    var segs=r.parts.filter(function(p){return p.v>0;}).map(function(p,pi,arr){var w=Math.max(1,p.v/max*bw);x-=w;var gw=pi<arr.length-1?w-2:w;
-      return '<rect x="'+(x+(pi<arr.length-1?2:0)).toFixed(1)+'" y="'+(y+4)+'" width="'+Math.max(1,gw).toFixed(1)+'" height="'+(rowH-8)+'" rx="3" fill="'+p.c+'"><title>'+_acEsc(r.label)+' — '+_acEsc(p.n)+': '+_acFmt(p.v)+' ('+(tot?(p.v/tot*100).toFixed(1):0)+'%)</title></rect>';}).join('');
-    var hit=opt.onclick?' style="cursor:pointer" onclick="'+opt.onclick(r)+'"':'';
-    return '<g'+hit+'><rect x="0" y="'+y+'" width="'+W+'" height="'+rowH+'" fill="transparent"><title>'+_acEsc(r.label)+': '+_acFmt(tot)+'</title></rect>'
-      +'<text x="'+(W-4)+'" y="'+(y+rowH/2+4)+'" text-anchor="end" fill="#e2e8f0" font-size="12">'+_acEsc(r.label)+'</text>'+segs
-      +'<text x="'+(x-6).toFixed(1)+'" y="'+(y+rowH/2+4)+'" text-anchor="end" fill="#8892a4" font-size="11">'+_acM(tot)+(r.sub?' • '+r.sub:'')+'</text></g>';
+  var html=rows.map(function(r){
+    var tot=r.parts.reduce(function(s,p){return s+Math.max(0,p.v);},0);
+    var parts=r.parts.filter(function(p){return p.v>0;});
+    var segs=parts.map(function(p,pi){var w=p.v/max*100;var pc=tot?p.v/tot*100:0;
+      var tip=r.label+' — '+p.n+': '+_acFmt(p.v)+' ('+pc.toFixed(1)+'%)';
+      var lbl=(w>=11&&parts.length>1)?'<span style="font-size:11px;font-weight:800;color:#0b0d14;white-space:nowrap;overflow:hidden">'+Math.round(pc)+'%</span>':'';
+      return '<div data-tip="'+_acEsc(tip)+'" title="'+_acEsc(tip)+'" onclick="_acTip(event,this)" style="width:'+w.toFixed(2)+'%;min-width:3px;height:100%;background:'+p.c+';border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer'+(pi<parts.length-1?';margin-left:2px':'')+'">'+lbl+'</div>';}).join('');
+    var hit=opt.onclick?' onclick="'+opt.onclick(r)+'" style="cursor:pointer"':'';
+    return '<div class="ac-hrow"'+hit+' style="display:grid;grid-template-columns:minmax(64px,'+lw+'px) minmax(60px,1fr) auto;align-items:center;gap:10px;padding:4px 0;'+(opt.onclick?'cursor:pointer':'')+'">'
+      +'<div title="'+_acEsc(r.label)+'" style="font-size:13px;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right">'+_acEsc(r.label)+'</div>'
+      +'<div style="display:flex;flex-direction:row;height:22px;align-items:stretch">'+segs+'</div>'
+      +'<div style="font-size:12.5px;color:#e2e8f0;white-space:nowrap;text-align:left;line-height:1.25"><b>'+_acM(tot)+'</b>'+(r.sub?'<div style="font-size:11px;color:#9aa4b8">'+_acEsc(r.sub)+'</div>':'')+'</div></div>';
   }).join('');
-  return '<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="max-width:'+W+'px;display:block;margin:0 auto" role="img">'+g+'</svg>';
+  return '<div class="ac-chart" dir="rtl" style="max-width:640px;margin:4px auto 0">'+html
+    +'<div class="ac-tip" style="visibility:hidden;min-height:18px;font-size:12px;color:#cbd5e1;text-align:center;margin-top:6px">.</div></div>';
 }
-function _acLegend(items){return '<div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;font-size:.7rem;color:var(--muted);margin:6px 0 2px">'+items.map(function(it){return '<span style="display:inline-flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:3px;background:'+it.c+';display:inline-block"></span>'+_acEsc(it.n)+'</span>';}).join('')+'</div>';}
+function _acLegend(items){return '<div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;font-size:.8rem;color:#cbd5e1;margin:6px 0 8px">'+items.map(function(it){return '<span style="display:inline-flex;align-items:center;gap:4px"><span style="width:11px;height:11px;border-radius:3px;background:'+it.c+';display:inline-block"></span>'+_acEsc(it.n)+'</span>';}).join('')+'</div>';}
 // vertical stacked bars per month
 function _acMonthChart(keys){
   var ms=_acHistMonths();if(!ms.length)return '';
@@ -10384,17 +10389,17 @@ function _acMonthChart(keys){
     Object.keys(rows).forEach(function(sk){if(keys&&!keys[sk])return;var r=rows[sk];var ks=r.k||{};var used=0;
       Object.keys(ks).forEach(function(c){var v=+(ks[c][2]||0);by[c]=(by[c]||0)+v;used+=v;});var rest=(+r.t||0)-used;if(Math.abs(rest)>1)by['غير مصنف']=(by['غير مصنف']||0)+rest;tot+=(+r.t||0);});
     return {m:m,by:by,t:tot};});
-  var W=560,H=220,pl=8,pb=26,pt=22;var max=Math.max.apply(null,data.map(function(d){return d.t;}).concat([1]));
+  var W=560,H=250,pl=8,pb=30,pt=42;var max=Math.max.apply(null,data.map(function(d){return d.t;}).concat([1]));
   var n=data.length;var slot=(W-pl*2)/Math.max(n,1);var bw=Math.min(56,slot*0.55);
   var bars=data.map(function(d,i){
     var cx=W-pl-slot*(i+0.5);var y=H-pb;var parts=cats.filter(function(c){return (d.by[c]||0)>0;});
     var segs=parts.map(function(c,ci){var h=(d.by[c]/max)*(H-pb-pt);y-=h;var gh=ci<parts.length-1?Math.max(0,h-2):h;
       return '<rect x="'+(cx-bw/2).toFixed(1)+'" y="'+(y+(ci<parts.length-1?0:0)).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+Math.max(0.5,gh).toFixed(1)+'" rx="3" fill="'+_acCatCol(c)+'"><title>'+_acMonthLbl(d.m)+' — '+_acEsc(c)+': '+_acFmt(d.by[c])+'</title></rect>';}).join('');
     var prev=i>0?data[i-1].t:null;var ch=prev!=null&&prev?((d.t-prev)/prev*100):null;
-    return segs+'<text x="'+cx.toFixed(1)+'" y="'+(y-6).toFixed(1)+'" text-anchor="middle" fill="#e2e8f0" font-size="11">'+_acM(d.t)+(ch!=null?' ('+(ch>=0?'+':'')+ch.toFixed(1)+'%)':'')+'</text>'
-      +'<text x="'+cx.toFixed(1)+'" y="'+(H-8)+'" text-anchor="middle" fill="#8892a4" font-size="11">'+_acMonthLbl(d.m)+'</text>';
+    return segs+'<text x="'+cx.toFixed(1)+'" y="'+(y-6).toFixed(1)+'" text-anchor="middle" fill="#e2e8f0" font-size="13" font-weight="700">'+_acM(d.t)+'</text>'+(ch!=null?'<text x="'+cx.toFixed(1)+'" y="'+(y-22).toFixed(1)+'" text-anchor="middle" fill="'+(ch>0?'#f97316':'#22c55e')+'" font-size="11.5">'+(ch>=0?'▲ +':'▼ ')+ch.toFixed(1)+'%</text>':'')
+      +'<text x="'+cx.toFixed(1)+'" y="'+(H-8)+'" text-anchor="middle" fill="#cbd5e1" font-size="13">'+_acMonthLbl(d.m)+'</text>';
   }).join('');
-  return '<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="max-width:'+W+'px;display:block;margin:0 auto" role="img"><line x1="'+pl+'" x2="'+(W-pl)+'" y1="'+(H-pb)+'" y2="'+(H-pb)+'" stroke="#2e3248"/>'+bars+'</svg>'
+  return '<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="max-width:'+W+'px;display:block;margin:0 auto" role="img" direction="rtl"><line x1="'+pl+'" x2="'+(W-pl)+'" y1="'+(H-pb)+'" y2="'+(H-pb)+'" stroke="#2e3248"/>'+bars+'</svg>'
     +(n<2?'<div style="text-align:center;font-size:.72rem;color:var(--muted)">المقارنة هتظهر لما ترفع شيت الشهر الجاي</div>':'');
 }
 function _acChartsHtml(rows){
@@ -10414,7 +10419,7 @@ function _acChartsHtml(rows){
   return '<div class="charts-row" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr));display:grid;gap:12px;margin-bottom:12px">'
     +card('توزيع المصروفات حسب البند',_acLegend([{n:'خامات '+(mm/tot*100).toFixed(0)+'%',c:_AC_MAT_COL},{n:'مستخلصات '+(ii/tot*100).toFixed(0)+'%',c:_AC_INV_COL}])+_acHBars(catRows,{lw:90}))
     +card('المصروفات حسب المنطقة <span style="font-size:.68rem;color:var(--muted)">(دوس على منطقة تفلتر بيها)</span>',_acHBars(regRows,{lw:120,onclick:function(r){return "_acFilterReg('"+r.key+"')";}}))
-    +card('أعلى 10 مباني تكلفة',_acLegend(cats.filter(function(c){return byC[c];}).map(function(c){return {n:c,c:_acCatCol(c)};}))+_acHBars(top,{lw:110,onclick:function(r){return "_acToggle('"+r.sk+"')";}}))
+    +card('أعلى 10 مباني تكلفة <span style="font-size:.7rem;color:var(--muted)">(دوس على المبنى تفتح تفاصيله)</span>',_acLegend(cats.filter(function(c){return byC[c];}).map(function(c){return {n:c,c:_acCatCol(c)};}))+_acHBars(top,{lw:120,onclick:function(r){return "_acToggle('"+r.sk+"')";}}))
     +card('المصروفات شهر بشهر',_acLegend(cats.filter(function(c){return byC[c];}).map(function(c){return {n:c,c:_acCatCol(c)};}))+_acMonthChart(keys))
     +'</div>';
 }
@@ -10435,7 +10440,7 @@ function _acDrillHtml(r){
     +'<div><div style="font-weight:800;margin-bottom:6px">🧱 '+_acEsc(r.short||'')+' — توزيع التكلفة على البنود'+(_AC_CMP?' <span style="font-size:.7rem;color:var(--muted)">(التغير عن '+_acMonthLbl(_AC_CMP)+')</span>':'')+'</div>'
     +'<table class="project-table" style="margin:0"><thead><tr><th>البند</th><th>الخامات</th><th>المستخلصات</th><th>الإجمالي</th><th>النسبة</th>'+(_AC_CMP?'<th>التغير</th>':'')+'</tr></thead><tbody>'+cRows
     +'<tr style="font-weight:800"><td>الإجمالي</td><td style="text-align:center">'+_acFmt(r.mat)+'</td><td style="text-align:center">'+_acFmt(r.inv)+'</td><td style="text-align:center">'+_acFmt(tot)+'</td><td style="text-align:center">100%</td>'+(_AC_CMP?'<td style="text-align:center">'+(cr?_acDelta(tot,+cr.t||0):'')+'</td>':'')+'</tr></tbody></table></div>'
-    +'<div>'+_acLegend(cats.filter(function(c){return r.cats&&r.cats[c];}).map(function(c){return {n:c,c:_acCatCol(c)};}))+bar
+    +'<div><div style="font-weight:800;margin-bottom:2px">📊 كل بند واخد كام من الخامات والمستخلصات والإجمالي</div><div style="font-size:.74rem;color:var(--muted);margin-bottom:4px">الرقم جوه اللون نسبة البند من الصف، ودوس على أي لون تشوف قيمته</div>'+_acLegend(cats.filter(function(c){return r.cats&&r.cats[c];}).map(function(c){return {n:c,c:_acCatCol(c)};}))+bar
     +'<div style="font-size:.74rem;color:var(--muted);text-align:center;margin-top:4px">المساحة '+_acFmt(r.area)+' م² • تكلفة م² الأرض '+(r.area?_acFmt(tot/r.area):'—')+(r.code?' • <a href="javascript:void(0)" onclick="openProjectHub(\''+r.code+'\')" style="color:var(--accent2)">صفحة المشروع '+r.code+' ↗</a>':'')+'</div></div></div>'
     +'<div style="font-weight:800;margin:12px 0 6px">📋 العناصر بالتفصيل'+(it&&it.length?' ('+it.length+')':'')+'</div>'+itHtml+'</td></tr>';
 }
@@ -10539,6 +10544,59 @@ function _acAllowed(pr,role){
   var has=pr&&Object.keys(pr).some(function(k){return k!=='admin';});
   return has?pr[role]===true:role==='chairman';
 }
+
+// ============ ROUND 5: progress of finished projects follows garage / meters / landscape ============
+var _FIN_ST='تم الانتهاء من الاعمال';
+function _finPct(code){
+  var g=_pv(code,'garage')==='تم',m=_pv(code,'meters')==='تم',l=_pv(code,'landscape')==='تم';
+  if(g&&m&&l)return 100;if(g&&m)return 98;if(g&&l)return 96.5;return 95;
+}
+function _finApply(onlyCode){
+  var changed=[];
+  PROJECTS.forEach(function(p){
+    if(p.status!==_FIN_ST)return;if(onlyCode&&p.code!==onlyCode)return;
+    var v=_finPct(p.code);var u=UPDATES.find(function(x){return x.code===p.code;});
+    if(p.pct!==v||(u&&u.pct!==v)){changed.push({code:p.code,from:p.pct,to:v});p.pct=v;if(u)u.pct=v;}
+  });
+  return changed;
+}
+(function(){
+  var oApply=_applyStatusOverrides;
+  _applyStatusOverrides=function(){oApply.apply(this,arguments);_finApply();};
+  var oPhase=updateProjectPhase;
+  updateProjectPhase=function(code,field,val){
+    if(!_PROJECT_PHASES_DATA[code])_PROJECT_PHASES_DATA[code]={};
+    _PROJECT_PHASES_DATA[code][field]=val;
+    var ch=_finApply(code);
+    ch.forEach(function(c){_logPct(c.code,c.from,c.to);});
+    oPhase.apply(this,arguments);
+    if(ch.length){try{refreshAll();}catch(e){}}
+  };
+  var oSt=_qSetStatus;
+  _qSetStatus=function(code,s){
+    var p=PROJECTS.find(function(x){return x.code===code;});var before=p?p.pct:0;
+    oSt.apply(this,arguments);
+    if(p&&p.status===_FIN_ST){var ch=_finApply(code);if(p.pct!==before)_logPct(code,before,p.pct);if(ch.length){try{refreshAll();}catch(e){}_qRefreshModal(code);}}
+  };
+  var oSync=_qSyncPct;
+  _qSyncPct=function(code){var p=PROJECTS.find(function(x){return x.code===code;});if(p&&p.status===_FIN_ST){var ch=_finApply(code);ch.forEach(function(c){_logPct(c.code,c.from,c.to);});return p.pct;}return oSync.apply(this,arguments);};
+  var oTot=_qSetTotal;
+  _qSetTotal=function(code,v){var p=PROJECTS.find(function(x){return x.code===code;});
+    if(p&&p.status===_FIN_ST){_qToast('المشروع منتهي: النسبة بتتحسب من الجراج والعدادات واللاند سكيب');_qRefreshModal(code);return;}
+    return oTot.apply(this,arguments);};
+  var oRA=refreshAll;refreshAll=function(){_finApply();return oRA.apply(this,arguments);};
+  var oKP=renderKPIs;renderKPIs=function(){_finApply();return oKP.apply(this,arguments);};
+  var oQP=_quickPanelHtml;
+  _quickPanelHtml=function(code){
+    var h=oQP.apply(this,arguments);var p=PROJECTS.find(function(x){return x.code===code;});
+    if(!h||!p||p.status!==_FIN_ST)return h;
+    var v=_finPct(code);var opt=[[95,'الافتراضي'],[96.5,'جراج + لاند سكيب'],[98,'جراج + عدادات'],[100,'جراج + عدادات + لاند سكيب']];
+    var row='<div class="q-row"><div class="q-lbl">إنجاز المشروع المنتهي</div><div class="q-chips" style="font-size:.74rem;color:var(--muted)">'
+      +opt.map(function(o){return '<span class="q-chip sm'+(o[0]===v?' on':'')+'" style="cursor:default">'+o[0]+'% '+o[1]+'</span>';}).join('')
+      +'<span>غيّر الجراج والعدادات واللاند سكيب من "مراحل التسليم" والنسبة بتتظبط لوحدها</span></div></div>';
+    return h.replace('<div class="q-row"><div class="q-lbl">مراحل التسليم</div>',row+'<div class="q-row"><div class="q-lbl">مراحل التسليم</div>');
+  };
+})();
 
 function _qAttr(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function _qJs(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");}
