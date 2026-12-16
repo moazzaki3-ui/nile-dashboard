@@ -221,7 +221,6 @@ header .sub{font-size:.72rem;color:#a5b4fc;margin-top:1px}
   <div class="tab" onclick="showTab('projects')">📋 جميع المشاريع</div>
   <div class="tab" onclick="showTab('updates')">📝 تقرير الموقف</div>
   <div class="tab" onclick="showTab('cashflow')">💰 الكاش فلو</div>
-  <div class="tab" onclick="showTab('financial')">📋 الاحتياجات المالية</div>
   <div class="tab" onclick="showTab('rates')">📋 التحديثات</div>
   <div class="tab" onclick="showTab('developed')">🏗 المساحات المطورة</div>
   <div class="tab" onclick="showTab('deviations')">📉 الانحرافات</div>
@@ -493,7 +492,7 @@ async function changeAdminPwd(){
 // ---- Tab groups: shorter, clearer navigation ----
 var _TAB_GROUPS=[
   {id:'proj',label:'🏗 المشاريع',tabs:['portfolio','projects','updates','rates','schedule','developed','cs']},
-  {id:'fin',label:'💰 المالية',tabs:['cashflow','financial','costs','actual_costs','proj_est','proj_cash','invoices','deviations']},
+  {id:'fin',label:'💰 المالية',tabs:['cashflow','costs','actual_costs','proj_est','proj_cash','invoices','deviations']},
   {id:'supply',label:'📦 التوريد والمخازن',tabs:['purchases','deliveries','warehouse','balances','stdboq','hq_deliveries']},
   {id:'nile',label:'🏭 نايل',tabs:['nile_pr','nile_del','nile_wh']},
   {id:'sys',label:'⚙️ تحديث وإدارة',tabs:['chat','admin']}
@@ -960,7 +959,6 @@ const _TABS_CONFIG=[
   {id:'projects',label:'📋 جميع المشاريع'},
   {id:'updates',label:'📝 تقرير الموقف'},
   {id:'cashflow',label:'💰 الكاش فلو'},
-  {id:'financial',label:'📋 الاحتياجات المالية'},
   {id:'rates',label:'📋 التحديثات'},
   {id:'developed',label:'🏗 المساحات المطورة'},
   {id:'deviations',label:'📉 الانحرافات'},
@@ -1340,6 +1338,7 @@ var _ACTV_CFG=[
 })();
 
 function showTab(t){
+  if(t==='financial')t='proj_cash'; // r8b: old financial needs tab removed
   if(t==='estimated'||t==='monthly_ach')t='projects'; // r7b: these tabs were removed from the projects group
   // Permission guard: block restricted tabs even when called programmatically (e.g. KPI links)
   const _sRole=window._CURRENT_ROLE||'viewer';
