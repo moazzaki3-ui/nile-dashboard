@@ -236,6 +236,7 @@ header .sub{font-size:.72rem;color:#a5b4fc;margin-top:1px}
   <div class="tab" onclick="showTab('stdboq')">📏 الحصر المعياري</div>
   <div class="tab" onclick="showTab('purchases')">🛒 طلبات الشراء</div>
   <div class="tab" onclick="showTab('costs')">💰 التكاليف</div>
+  <div class="tab" onclick="showTab('actual_costs')">💵 التكلفة الفعلية للمشروعات</div>
   <div class="tab" onclick="showTab('schedule')">📅 Schedule</div>
   <div class="tab" onclick="showTab('cs')">📞 خدمة العملاء</div>
   <div class="tab" onclick="showTab('nile_wh')">🏭 مخازن نايل</div>
@@ -491,7 +492,7 @@ async function changeAdminPwd(){
 // ---- Tab groups: shorter, clearer navigation ----
 var _TAB_GROUPS=[
   {id:'proj',label:'🏗 المشاريع',tabs:['portfolio','projects','updates','rates','schedule','monthly_ach','developed','estimated','cs']},
-  {id:'fin',label:'💰 المالية',tabs:['cashflow','financial','costs','invoices','deviations']},
+  {id:'fin',label:'💰 المالية',tabs:['cashflow','financial','costs','actual_costs','invoices','deviations']},
   {id:'supply',label:'📦 التوريد والمخازن',tabs:['purchases','deliveries','warehouse','balances','stdboq','hq_deliveries']},
   {id:'nile',label:'🏭 نايل',tabs:['nile_pr','nile_del','nile_wh']},
   {id:'sys',label:'⚙️ تحديث وإدارة',tabs:['chat','admin']}
@@ -522,6 +523,7 @@ function selectTabGroup(g){
 // ---- Project page: one place that links every tab for a project ----
 function _goProjTab(tab,code){
   closeModal();
+  if(tab==='actual_costs'){_AC_FILTER=code||'';_AC_SEARCH='';}
   var map={deliveries:'delivFilterProj',invoices:'invFilterProj',balances:'boqFilterProj',stdboq:'stdBoqFilterProj',deviations:'devFilterProj',costs:'cpProjFilter'};
   showTab(tab);
   var sel=document.getElementById(map[tab]||'');
@@ -561,6 +563,7 @@ function _projHubHtml(code){
     +tile('📏','الحصر المعياري',std.length,'بند في الحصر','stdboq','var(--yellow)')
     +tile('📄','المستخلصات',inv.length,num(invTot)+' ج.م','invoices','var(--orange)')
     +tile('💰','الكاش فلو',cfOn?'✔':'—',cfOn?'مربوط بالبرنامج الزمني':'غير مربوط بعد','schedule',cfOn?'var(--green)':'var(--muted)')
+    +(function(){var role=window._CURRENT_ROLE||'viewer';if(!_acAllowed(_getTabPerm()['actual_costs'],role))return '';_initActualCosts();var a=_acHubTile(code);return tile('💵','التكلفة الفعلية',a.n?num(a.tot):'—',a.n?(a.pm?'تكلفة م² الأرض '+num(Math.round(a.pm)):'')+(a.used!=null?' • مصروف '+num(Math.round(a.used))+'% من الميزانية':'')+(a.n>1?' • '+a.n+' مبنى':''):'مفيش تكلفة مسجلة','actual_costs',a.n?'var(--green)':'var(--muted)');})()
     +'</div></div>';
 }
 // Opens the project page for ANY project (also ones not in the execution phase)
@@ -978,6 +981,7 @@ const _TABS_CONFIG=[
   {id:'stdboq',label:'📏 الحصر المعياري'},
   {id:'purchases',label:'🛒 طلبات الشراء'},
   {id:'costs',label:'💰 التكاليف'},
+  {id:'actual_costs',label:'💵 التكلفة الفعلية للمشروعات'},
   {id:'schedule',label:'📅 Schedule'},
   {id:'cs',label:'📞 خدمة العملاء'},
   {id:'nile_wh',label:'🏭 مخازن نايل'},
@@ -987,7 +991,7 @@ const _TABS_CONFIG=[
 let _TAB_PERM_CACHE=null;let _fbTabPermInit=false;
 function _getTabPerm(){
   if(_TAB_PERM_CACHE)return _TAB_PERM_CACHE;
-  const def={};_TABS_CONFIG.forEach(t=>{if(t.id==='portfolio'){def[t.id]={admin:true};return;}def[t.id]={admin:true,chairman:true,ceo:true,hcc:true,editor:true,engineer:true,supervisor:true,sitemanager:true,foreman:true,storekeeper:true,finance:true,customerservice:true,procurement:true,viewer:true,nile_purchasing:true,nile_storekeeper:true};});return def;
+  const def={};_TABS_CONFIG.forEach(t=>{if(t.id==='portfolio'){def[t.id]={admin:true};return;}if(t.id==='actual_costs'){def[t.id]={admin:true,chairman:true};return;}def[t.id]={admin:true,chairman:true,ceo:true,hcc:true,editor:true,engineer:true,supervisor:true,sitemanager:true,foreman:true,storekeeper:true,finance:true,customerservice:true,procurement:true,viewer:true,nile_purchasing:true,nile_storekeeper:true};});return def;
 }
 function _saveTabPerm(p){
   _TAB_PERM_CACHE=p;
@@ -1024,6 +1028,7 @@ function _applyTabVisibility(role){
     const pr=perm[t.id];
     let allowed=forced.includes(t.id)||!pr||pr[role]!==false;
     if(t.id==='portfolio')allowed=(role==='admin')||!!(pr&&pr[role]===true); // المحفظة: للمسموح لهم صراحةً فقط
+    if(t.id==='actual_costs'&&!forced.includes(t.id))allowed=_acAllowed(pr,role); // التكلفة الفعلية: الإدارة العليا افتراضياً
     if(only)allowed=only.includes(t.id);if(role==='admin')allowed=true; // أدوار مقيّدة: تابات محددة فقط
     btn.style.display=allowed?'':'none';
   });
@@ -1062,7 +1067,7 @@ function renderTabPermissions(){
     +roles.map(r=>'<th style="text-align:center;padding:8px 6px;font-size:.75rem">'+r.label+'</th>').join('')+'</tr>';
   const rows=_TABS_CONFIG.map(t=>{
     const cells=roles.map(r=>{
-      const chk=(t.id==='portfolio'?(p[t.id]&&p[t.id][r.id]===true):(p[t.id]===undefined||p[t.id][r.id]!==false))?'checked':'';
+      const chk=(t.id==='portfolio'?(p[t.id]&&p[t.id][r.id]===true):t.id==='actual_costs'?_acAllowed(p[t.id],r.id):(p[t.id]===undefined||p[t.id][r.id]!==false))?'checked':'';
       return '<td style="text-align:center"><input type="checkbox" id="tp_'+t.id+'_'+r.id+'" '+chk+'></td>';
     }).join('');
     return '<tr><td style="padding:7px 12px;font-size:.82rem"><b>'+t.label+'</b></td>'
@@ -1349,6 +1354,7 @@ function showTab(t){
     const _sPr=_sPerm[t];
     if(_sPr&&_sPr[_sRole]===false)return; // silently blocked — stay on current tab
     if(t==='portfolio'&&!(_sPr&&_sPr[_sRole]===true))return; // المحفظة: مسموح صراحةً فقط
+    if(t==='actual_costs'&&!_acAllowed(_sPr,_sRole))return;
     if(_ROLE_ONLY_TABS[_sRole]&&!_ROLE_ONLY_TABS[_sRole].includes(t))return;
   }
   if(t==='chat'){populateFormDropdowns();renderChangelog();}
@@ -1362,6 +1368,7 @@ function showTab(t){
   if(t==='stdboq'){renderStdBoq();}
   if(t==='purchases'){renderPurchases();}
   if(t==='costs'){renderCosts();}
+  if(t==='actual_costs'){renderActualCosts();}
   if(t==='schedule'){renderScheduleTab();}
   if(t==='cs'){renderCS();}
   if(t==='developed'){renderDeveloped();}
@@ -1371,7 +1378,7 @@ function showTab(t){
   if(t==='nile_del'){renderNileDel();}
   if(t==='portfolio'){try{_renderAlerts();}catch(e){}}
   if(typeof _applySectionPerms==='function')_applySectionPerms(t);
-  ['portfolio','projects','updates','cashflow','financial','rates','developed','estimated','deviations','chat','deliveries','hq_deliveries','monthly_ach','warehouse','invoices','balances','stdboq','purchases','costs','schedule','cs','admin','nile_wh','nile_pr','nile_del'].forEach(id=>{
+  ['portfolio','projects','updates','cashflow','financial','rates','developed','estimated','deviations','chat','deliveries','hq_deliveries','monthly_ach','warehouse','invoices','balances','stdboq','purchases','costs','actual_costs','schedule','cs','admin','nile_wh','nile_pr','nile_del'].forEach(id=>{
     const el=document.getElementById('tab-'+id);if(el)el.classList.toggle('hidden',id!==t);
   });
   document.querySelectorAll('.tab').forEach(el=>{
@@ -10186,6 +10193,173 @@ function _qCanEdit(){
   var b=_getBaseRole(window._CURRENT_ROLE||'viewer');
   return b==='admin'||b==='chairman'||b==='editor'||b==='engineer'||b==='supervisor'||b==='sitemanager';
 }
+
+// ============ ACTUAL PROJECT COSTS (التكلفة الفعلية للمشروعات) ============
+var _AC_DATA={};var _AC_FILTER='';var _AC_SEARCH='';var _AC_SORT='total';var _acInit=false;
+var _AC_REG=[[/شمال\s*بيت\s*الوطن/,'northhouse'],[/شمال\s*الرحاب/,'northrehab'],[/جنوب.*السويس/,'جنوبالسويس'],[/النرجس/,'narges'],
+  [/الحي\s*ال[اأ]ول/,'1st'],[/الحي\s*الثان[يى]/,'2st'],[/الحي\s*الثالث/,'3st'],[/الحي\s*الرابع/,'4st'],[/الحي\s*الخامس/,'5st'],[/الحي\s*السادس/,'6st'],[/الحي\s*السابع/,'7st'],[/الحي\s*الثامن/,'8st']];
+var _AC_REG_LBL={northhouse:'شمال بيت الوطن',northrehab:'شمال الرحاب','جنوبالسويس':'جنوب طريق السويس',narges:'النرجس','1st':'الحي الأول','2st':'الحي الثاني','3st':'الحي الثالث','4st':'الحي الرابع','5st':'الحي الخامس','6st':'الحي السادس','7st':'الحي السابع','8st':'الحي الثامن'};
+function _acLocKey(loc){return String(loc||'').toLowerCase().replace(/\s+/g,'');}
+function _acParseName(n){
+  n=String(n||'');var reg='';for(var i=0;i<_AC_REG.length;i++){if(_AC_REG[i][0].test(n)){reg=_AC_REG[i][1];break;}}
+  var pm=n.match(/قطع[هة]\s*(\d+)/);var zm=n.match(/منطق[هة]\s*([A-Za-z])/);
+  if(!zm){var hm=n.match(/حي\s*([A-Za-z])\b/);if(hm)zm=hm;}
+  return {reg:reg,plot:pm?pm[1]:'',zone:zm?zm[1].toUpperCase():'',short:(pm?pm[1]:'')+(zm?zm[1].toUpperCase():'')};
+}
+function _acMatch(n){
+  var x=_acParseName(n);if(!x.plot)return '';
+  var c=PROJECTS.filter(function(p){return _acLocKey(p.loc)===x.reg;});
+  var hit=c.find(function(p){return String(p.name).toUpperCase()===x.plot+x.zone;})||c.find(function(p){return String(p.name)===x.plot;});
+  return hit?hit.code:'';
+}
+function _acR2(v){return Math.round((+v||0)*100)/100;}
+function _acNum(v){if(v==null||v==='')return 0;var n=parseFloat(String(v).replace(/,/g,''));return isNaN(n)?0:n;}
+function _acCanEdit(){return _getBaseRole(window._CURRENT_ROLE||'viewer')==='admin';}
+function _acKey(i){return 'b'+String(i).padStart(3,'0');}
+// Parse the workbook: index sheet + one sheet per building
+function _acParseWorkbook(wb){
+  var idxName=wb.SheetNames.find(function(n){return /فهرس/.test(n);})||wb.SheetNames[0];
+  var rows=XLSX.utils.sheet_to_json(wb.Sheets[idxName],{header:1,defval:''});
+  var h=rows.findIndex(function(r){return r.some(function(c){return /اسم المبنى/.test(String(c));});});
+  if(h<0)throw new Error('مش لاقي عمود "اسم المبنى" في شيت الفهرس');
+  var H=rows[h].map(function(c){return String(c).trim();});
+  function col(re){return H.findIndex(function(c){return re.test(c);});}
+  var cN=col(/اسم المبنى/),cM=col(/الخامات/),cI=col(/المستخلصات/),cT=col(/الإجمالي/),cA=col(/المساحة/);
+  var out={},byName={};
+  for(var i=h+1;i<rows.length;i++){
+    var r=rows[i];var nm=String(r[cN]||'').trim();
+    if(!nm||/الإجمالي|الفرق|إجمالي/.test(nm))continue;
+    var mat=_acNum(r[cM]),inv=_acNum(r[cI]),tot=cT>=0?_acNum(r[cT]):mat+inv,area=cA>=0?_acNum(r[cA]):0;
+    var k=_acKey(Object.keys(out).length+1);
+    var px=_acParseName(nm);
+    out[k]={name:nm,reg:px.reg,short:px.short,code:_acMatch(nm),mat:_acR2(mat),inv:_acR2(inv),total:_acR2(tot||mat+inv),area:area,budget:0,note:'',cats:{}};
+    byName[nm.replace(/\s+/g,'')]=k;
+  }
+  // per-building sheets: category totals
+  wb.SheetNames.forEach(function(sn){
+    if(sn===idxName)return;
+    var rr=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:''});
+    var full='';for(var j=0;j<Math.min(4,rr.length);j++){var v=String(rr[j][0]||'').trim();if(/قطع[هة]/.test(v)){full=v;break;}}
+    var k=full&&byName[full.replace(/\s+/g,'')];if(!k)return;
+    rr.forEach(function(r){var a=String(r[0]||'').trim();var m=a.match(/^إجمالي\s+(.+)$/);if(m&&!/الكلي/.test(a)){out[k].cats[m[1].trim()]={m:_acR2(_acNum(r[2])),i:_acR2(_acNum(r[3])),t:_acR2(_acNum(r[4]))};}});
+  });
+  return out;
+}
+function _acImport(inp){
+  if(!_acCanEdit())return;
+  var f=inp.files&&inp.files[0];if(!f)return;
+  var msg=document.getElementById('acMsg');
+  var rd=new FileReader();
+  rd.onload=function(e){
+    try{
+      var wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+      var data=_acParseWorkbook(wb);var n=Object.keys(data).length;
+      if(!n)throw new Error('مفيش مباني في الملف');
+      // keep edits already made (budget, note, manual code) for buildings with the same name
+      Object.keys(_AC_DATA).forEach(function(ok){var o=_AC_DATA[ok];var nk=Object.keys(data).find(function(k){return data[k].name===o.name;});if(nk){data[nk].budget=o.budget||0;data[nk].note=o.note||'';if(o.codeManual){data[nk].code=o.code;data[nk].codeManual=true;}}});
+      if(Object.keys(_AC_DATA).length&&!confirm('هيتم استبدال '+Object.keys(_AC_DATA).length+' صف موجود بـ '+n+' صف من الملف (الميزانيات والملاحظات اللي كتبتها هتفضل). تكمل؟'))return;
+      _DB.ref('/actual_costs').set(data).then(function(){_fbOk();}).catch(function(err){_fbErr('actual_costs',err);});
+      _AC_DATA=data;try{localStorage.setItem('nile_actual_costs',JSON.stringify(data));}catch(x){}
+      var un=Object.keys(data).filter(function(k){return !data[k].code;}).length;
+      addChangelog('استيراد التكلفة الفعلية: '+n+' مبنى ('+(n-un)+' مربوط بمشروع)');
+      renderActualCosts();
+      var m2=document.getElementById('acMsg');if(m2)m2.textContent='✓ اتحفظ '+n+' مبنى — '+(n-un)+' اتربطوا بمشاريع و'+un+' محتاجين تختار المشروع بإيدك';
+    }catch(err){if(msg)msg.textContent='⚠️ '+err.message;}
+    inp.value='';
+  };
+  rd.readAsArrayBuffer(f);
+}
+function _acSet(k,f,v){
+  if(!_acCanEdit()||!_AC_DATA[k])return;var r=_AC_DATA[k];var upd={};
+  if(f==='code'){r.code=v;r.codeManual=true;upd.code=v;upd.codeManual=true;}
+  else if(f==='note'){r.note=v;upd.note=v;}
+  else{var n=_acNum(v);r[f]=_acR2(n);upd[f]=r[f];if(f==='mat'||f==='inv'){r.total=_acR2((r.mat||0)+(r.inv||0));upd.total=r.total;}}
+  _DB.ref('/actual_costs/'+k).update(upd).then(function(){_fbOk();}).catch(function(err){_fbErr('actual_costs',err);});
+  try{localStorage.setItem('nile_actual_costs',JSON.stringify(_AC_DATA));}catch(x){}
+  addChangelog('التكلفة الفعلية — '+(r.short||r.name)+': '+({code:'المشروع',note:'ملاحظة',mat:'الخامات',inv:'المستخلصات',area:'المساحة',budget:'الميزانية'}[f]||f));
+  renderActualCosts();if(typeof _qToast==='function')_qToast('✓ اتحفظ');
+}
+function _acPct(code){if(!code)return null;var u=UPDATES.find(function(x){return x.code===code;});if(u&&u.pct!=null)return +u.pct;var p=PROJECTS.find(function(x){return x.code===code;});return p&&p.pct!=null?+p.pct:null;}
+function _acBudget(r){if(r.budget)return r.budget;var cf=window._CF_LAST&&window._CF_LAST.budgets;return r.code&&cf&&cf[r.code]?cf[r.code]:0;}
+function _acFmt(v){return Math.round(+v||0).toLocaleString('en-US');}
+function _acForCode(code){return Object.keys(_AC_DATA).map(function(k){return _AC_DATA[k];}).filter(function(r){return r.code===code;});}
+function _acSetFilter(v){_AC_FILTER=v;renderActualCosts();}
+function _acSetSearch(v){_AC_SEARCH=v;renderActualCosts();var s=document.getElementById('acSearch');if(s){s.focus();s.setSelectionRange(v.length,v.length);}}
+function _acSetSort(v){_AC_SORT=v;renderActualCosts();}
+function _initActualCosts(){
+  if(_acInit)return;_acInit=true;
+  try{_AC_DATA=JSON.parse(localStorage.getItem('nile_actual_costs')||'{}')||{};}catch(e){_AC_DATA={};}
+  _DB.ref('/actual_costs').on('value',function(snap){_AC_DATA=snap.val()||{};try{localStorage.setItem('nile_actual_costs',JSON.stringify(_AC_DATA));}catch(e){}
+    var t=document.getElementById('tab-actual_costs');if(t&&!t.classList.contains('hidden'))renderActualCosts();},function(err){_fbErr('actual_costs',err);});
+}
+function renderActualCosts(){
+  _initActualCosts();
+  var tab=document.getElementById('tab-actual_costs');if(!tab)return;
+  if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#acBody')&&document.activeElement.tagName==='INPUT')return;
+  var ed=_acCanEdit();
+  var all=Object.keys(_AC_DATA).map(function(k){return Object.assign({_k:k},_AC_DATA[k]);});
+  var regs={};all.forEach(function(r){regs[r.reg||'—']=1;});
+  var rows=all.filter(function(r){
+    if(_AC_FILTER==='__un'&&r.code)return false;
+    if(_AC_FILTER&&_AC_FILTER!=='__un'&&(r.reg||'—')!==_AC_FILTER&&r.code!==_AC_FILTER)return false;
+    if(_AC_SEARCH){var q=_AC_SEARCH.toLowerCase();if((r.name+' '+r.short+' '+r.code+' '+(r.code?_projName(r.code):'')).toLowerCase().indexOf(q)<0)return false;}
+    return true;});
+  rows.sort(function(a,b){if(_AC_SORT==='perm2')return (b.area?b.total/b.area:0)-(a.area?a.total/a.area:0);if(_AC_SORT==='name')return String(a.short).localeCompare(String(b.short));return (b.total||0)-(a.total||0);});
+  var T=function(f){return rows.reduce(function(s,r){return s+(+f(r)||0);},0);};
+  var tM=T(function(r){return r.mat;}),tI=T(function(r){return r.inv;}),tT=T(function(r){return r.total;}),tA=T(function(r){return r.area;});
+  var bRows=rows.filter(function(r){return _acBudget(r)>0;});var tB=bRows.reduce(function(s,r){return s+_acBudget(r);},0),tBT=bRows.reduce(function(s,r){return s+(r.total||0);},0);
+  var un=all.filter(function(r){return !r.code;}).length;
+  var projOpts=function(sel){return '<option value="">— اختر مشروع —</option>'+PROJECTS.map(function(p){return '<option value="'+p.code+'"'+(p.code===sel?' selected':'')+'>'+p.code+' — '+_hubEsc(p.name)+' ('+_hubEsc(String(p.loc).trim())+')</option>';}).join('');};
+  var inp='background:var(--bg,#0f172a);border:1px solid var(--border);color:#e2e8f0;border-radius:6px;padding:2px 6px;font-family:Cairo,sans-serif;font-size:.72rem;';
+  var numIn=function(k,f,v,w){return ed?'<input type="number" value="'+(v||0)+'" onchange="_acSet(\''+k+'\',\''+f+'\',this.value)" style="'+inp+'width:'+(w||105)+'px;text-align:center">':_acFmt(v);};
+  var body=rows.map(function(r,i){
+    var bud=_acBudget(r),pm=r.area?r.total/r.area:0;
+    var cats=Object.keys(r.cats||{}).map(function(c){return c+' '+_acFmt(r.cats[c].t);}).join(' • ');
+    return '<tr><td style="color:var(--muted)">'+(i+1)+'</td>'
+      +'<td><b>'+_hubEsc(r.short||'')+'</b><span style="display:none"> | </span><div style="font-size:.64rem;color:var(--muted);max-width:230px">'+_hubEsc(r.name)+'</div>'+(cats?'<div class="xl-skip" style="font-size:.62rem;color:var(--muted);max-width:260px">'+_hubEsc(cats)+'</div>':'')+'</td>'
+      +'<td>'+(ed?'<select data-xv="1" onchange="_acSet(\''+r._k+'\',\'code\',this.value)" style="'+inp+'max-width:170px'+(r.code?'':';border-color:var(--red)')+'">'+projOpts(r.code)+'</select>':(r.code?r.code:'—'))
+        +(r.code?'<div class="xl-skip"><a href="javascript:void(0)" onclick="openProjectHub(\''+r.code+'\')" style="font-size:.66rem;color:var(--accent2)">صفحة المشروع ↗</a></div>':'')+'</td>'
+      +'<td style="text-align:center">'+numIn(r._k,'mat',r.mat)+'</td><td style="text-align:center">'+numIn(r._k,'inv',r.inv)+'</td>'
+      +'<td style="text-align:center;font-weight:800;color:var(--accent2)">'+_acFmt(r.total)+'</td>'
+      +'<td style="text-align:center">'+numIn(r._k,'area',r.area,70)+'</td>'
+      +'<td style="text-align:center">'+(pm?_acFmt(pm):'—')+'</td>'
+      +'<td style="text-align:center">'+(ed?numIn(r._k,'budget',r.budget||'',105)+(r.budget?'':(bud?'<div class="xl-skip" style="font-size:.62rem;color:var(--muted)">من الكاش فلو: '+_acFmt(bud)+'</div>':'')):(bud?_acFmt(bud):'—'))+'</td>'
+      +(function(){if(!bud)return '<td style="text-align:center;color:var(--muted)">—</td>';var used=r.total/bud*100,pg=_acPct(r.code);var bad=used>100||(pg!=null&&used>pg+10);
+        return '<td style="text-align:center;color:'+(bad?'var(--red)':'var(--green)')+'"><b>'+used.toFixed(1)+'%</b>'+(pg!=null?'<div class="xl-skip" style="font-size:.62rem;color:var(--muted)">الإنجاز '+pg+'%</div>':'')+(used>100?'<div class="xl-skip" style="font-size:.62rem">زيادة '+_acFmt(r.total-bud)+'</div>':'')+'</td>';})()
+      +'<td>'+(ed?'<input type="text" value="'+_qAttr(r.note||'')+'" onchange="_acSet(\''+r._k+'\',\'note\',this.value)" style="'+inp+'width:130px">':_hubEsc(r.note||''))+'</td></tr>';
+  }).join('');
+  var regOpts='<option value="">كل المناطق</option><option value="__un"'+(_AC_FILTER==='__un'?' selected':'')+'>⚠️ غير مربوط بمشروع ('+un+')</option>'+Object.keys(regs).map(function(g){return '<option value="'+_qAttr(g)+'"'+(g===_AC_FILTER?' selected':'')+'>'+(_AC_REG_LBL[g]||g)+'</option>';}).join('');
+  var codeSel=_AC_FILTER&&PROJECTS.find(function(p){return p.code===_AC_FILTER;});
+  if(codeSel)regOpts+='<option value="'+_AC_FILTER+'" selected>'+_AC_FILTER+' — '+_hubEsc(codeSel.name)+'</option>';
+  tab.innerHTML='<div class="section-title">💵 التكلفة الفعلية للمشروعات <span style="font-size:.75rem;color:var(--muted)">(خامات + مستخلصات)</span></div>'
+    +(ed?'<div class="form-section" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label class="form-btn form-btn-primary" style="cursor:pointer">📥 استيراد من ملف Excel<input type="file" accept=".xlsx,.xls" onchange="_acImport(this)" style="display:none"></label><span style="font-size:.74rem;color:var(--muted)">ملف تكلفة المباني (شيت "فهرس المباني" + شيت لكل مبنى). الميزانيات والملاحظات اللي كتبتها بتفضل.</span><span id="acMsg" style="font-size:.78rem;color:var(--green);font-weight:700"></span></div>':'')
+    +(all.length?'<div class="kpi-grid" style="margin-bottom:12px">'
+      +'<div class="kpi"><div class="kpi-val" style="color:var(--accent2)">'+rows.length+'</div><div class="kpi-lbl">مبنى</div><div class="kpi-sub">'+(un?'<span style="color:var(--red)">'+un+' غير مربوط</span>':'كلهم مربوطين بمشاريع')+'</div></div>'
+      +'<div class="kpi blue"><div class="kpi-val" style="font-size:1.05rem">'+_acFmt(tM)+'</div><div class="kpi-lbl">الخامات</div></div>'
+      +'<div class="kpi orange"><div class="kpi-val" style="font-size:1.05rem">'+_acFmt(tI)+'</div><div class="kpi-lbl">المستخلصات</div></div>'
+      +'<div class="kpi green"><div class="kpi-val" style="font-size:1.05rem">'+_acFmt(tT)+'</div><div class="kpi-lbl">إجمالي التكلفة الفعلية</div></div>'
+      +'<div class="kpi"><div class="kpi-val" style="font-size:1.05rem">'+(tA?_acFmt(tT/tA):'—')+'</div><div class="kpi-lbl">متوسط تكلفة م² الأرض</div></div>'
+      +'<div class="kpi"><div class="kpi-val" style="font-size:1.05rem;color:'+(tBT>tB?'var(--red)':'var(--accent2)')+'">'+(tB?(tBT/tB*100).toFixed(1)+'%':'—')+'</div><div class="kpi-lbl">المصروف من الميزانية</div><div class="kpi-sub">'+(tB?bRows.length+' مبنى ليهم ميزانية':'اكتب الميزانية في الجدول')+'</div></div></div>'
+      +'<div class="form-row" style="margin-bottom:8px;gap:10px"><select onchange="_acSetFilter(this.value)" style="'+inp+'padding:5px 8px">'+regOpts+'</select>'
+      +'<input id="acSearch" placeholder="🔍 ابحث باسم المبنى أو الكود..." value="'+_qAttr(_AC_SEARCH)+'" oninput="_acSetSearch(this.value)" style="'+inp+'padding:5px 8px;min-width:220px">'
+      +'<select onchange="_acSetSort(this.value)" style="'+inp+'padding:5px 8px"><option value="total"'+(_AC_SORT==='total'?' selected':'')+'>ترتيب: الأعلى تكلفة</option><option value="perm2"'+(_AC_SORT==='perm2'?' selected':'')+'>ترتيب: الأعلى تكلفة/م²</option><option value="name"'+(_AC_SORT==='name'?' selected':'')+'>ترتيب: الاسم</option></select></div>'
+      +'<div style="overflow-x:auto"><table class="project-table"><thead><tr><th>#</th><th>المبنى</th><th>المشروع</th><th>الخامات</th><th>المستخلصات</th><th>الإجمالي</th><th>المساحة م²</th><th>تكلفة م² الأرض</th><th>الميزانية</th><th>المصروف من الميزانية</th><th>ملاحظات</th></tr></thead><tbody id="acBody">'+body
+      +'</tbody><tfoot><tr style="font-weight:800"><td></td><td>الإجمالي</td><td></td><td style="text-align:center">'+_acFmt(tM)+'</td><td style="text-align:center">'+_acFmt(tI)+'</td><td style="text-align:center;color:var(--accent2)">'+_acFmt(tT)+'</td><td style="text-align:center">'+_acFmt(tA)+'</td><td style="text-align:center">'+(tA?_acFmt(tT/tA):'—')+'</td><td style="text-align:center">'+(tB?_acFmt(tB):'—')+'</td><td></td><td></td></tr></tfoot></table></div>'
+    :'<div style="color:var(--muted);padding:16px">لسه مفيش بيانات. '+(ed?'دوس "📥 استيراد من ملف Excel" واختار ملف تكلفة المباني.':'الأدمن لسه ما استوردش ملف التكلفة.')+'</div>');
+}
+// Tile on the project page
+function _acHubTile(code){
+  var L=_acForCode(code);var tot=L.reduce(function(s,r){return s+(r.total||0);},0);
+  var ar=L.reduce(function(s,r){return s+(+r.area||0);},0);
+  var bud=L.reduce(function(s,r){return s+_acBudget(r);},0);return {n:L.length,tot:tot,pm:ar?tot/ar:0,used:bud?tot/bud*100:null};
+}
+// ============ / ACTUAL PROJECT COSTS ============
+function _acAllowed(pr,role){
+  if(role==='admin')return true;
+  var has=pr&&Object.keys(pr).some(function(k){return k!=='admin';});
+  return has?pr[role]===true:role==='chairman';
+}
+
 function _qAttr(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function _qJs(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");}
 function _qToast(msg){
@@ -10354,7 +10528,7 @@ function _xlExport(btn){
   dstSel.forEach(function(s,i){var src=srcSel[i]||s;var o=src.options&&src.options[src.selectedIndex];var t=o?(src.hasAttribute('data-xv')?(o.value||'–'):o.textContent):'';s.replaceWith(document.createTextNode(t));});
   var srcIn=tbl.querySelectorAll('input'),dstIn=cl.querySelectorAll('input');
   dstIn.forEach(function(s,i){var src=srcIn[i]||s;var t=(src.type==='checkbox'||src.type==='radio')?(src.checked?'✓':''):(src.value||'');s.replaceWith(document.createTextNode(t));});
-  cl.querySelectorAll('.filter-tr,button,svg,script,style').forEach(function(e){e.remove();});
+  cl.querySelectorAll('.filter-tr,button,svg,script,style,.xl-skip').forEach(function(e){e.remove();});
   var ws=XLSX.utils.table_to_sheet(cl,{raw:true});
   var wb=XLSX.utils.book_new();
   wb.Workbook={Views:[{RTL:true}]};
@@ -10596,6 +10770,7 @@ function _renderUpdKpis(execProjects,updMap){
 <!-- PURCHASES TAB -->
 <div id="tab-purchases" class="content hidden"></div>
 <div id="tab-costs" class="content hidden"></div>
+<div id="tab-actual_costs" class="content hidden"></div>
 
 <!-- SCHEDULE TAB -->
 <div id="tab-schedule" class="content hidden">
