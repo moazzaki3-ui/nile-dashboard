@@ -10721,6 +10721,7 @@ function _pcAll(){
   var rows=_peRows();var sch=[],uns=[];var months={};
   rows.forEach(function(r){var p=_pcPlan(r);if(!p){uns.push(r);return;}r.plan=p;sch.push(r);
     ['earth','str','fin'].forEach(function(k){Object.keys(p.by[k]).forEach(function(m){months[m]=months[m]||{earth:0,str:0,fin:0,t:0,p:{}};months[m][k]+=p.by[k][m];months[m].t+=p.by[k][m];months[m].p[r.code]=(months[m].p[r.code]||0)+p.by[k][m];});});});
+  sch.forEach(function(r){var k=_pcKey(r.plan.start);if(!months[k])months[k]={earth:0,str:0,fin:0,t:0,p:{}};});
   var keys=Object.keys(months).sort();
   // fill gaps so the list has every month in the range
   if(keys.length){var f=keys[0].split('-'),l=keys[keys.length-1];var y=+f[0],mo=+f[1];var all=[];while(true){var k=y+'-'+String(mo).padStart(2,'0');all.push(k);if(!months[k])months[k]={earth:0,str:0,fin:0,t:0,p:{}};if(k===l)break;mo++;if(mo>12){mo=1;y++;}}keys=all;}
@@ -10733,6 +10734,25 @@ function _pcSetDur(k,v){
   var u={};u[k]=n;_DB.ref('/proj_est/settings/dur').update(u).then(function(){_fbOk();}).catch(function(err){_fbErr('proj_est',err);});
   addChangelog('الاحتياجات المالية — مدة '+({er:'الأعمال الترابية بإحلال',en:'الأعمال الترابية بدون إحلال',str:'الهيكل',mas:'المباني',pla:'البياض',gen:'التشطيبات العامة'}[k]||k)+': '+n+' شهر');
   renderProjCash();
+}
+var _PC_VIEW='';
+function _pcView(v){_PC_VIEW=(_PC_VIEW===v)?'':v;renderProjCash();var p=document.getElementById('pcPanel');if(p&&p.scrollIntoView)try{p.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){}}
+function _pcNextKeys(n){var d=new Date();var y=d.getFullYear(),m=d.getMonth()+1;var o=[];for(var i=0;i<n;i++){o.push(y+'-'+String(m).padStart(2,'0'));m++;if(m>12){m=1;y++;}}return o;}
+function _pcAmt(r,k){var p=r.plan;return (p.by.earth[k]||0)+(p.by.str[k]||0)+(p.by.fin[k]||0);}
+function _pcPhaseIn(r,k){var f=k.split('-');var a=Date.UTC(+f[0],+f[1]-1,1),b=Date.UTC(+f[0],+f[1],1);return r.plan.phases.filter(function(x){return x.b>x.a&&x.a<b&&x.b>a;}).map(function(x){return x.n;}).join(' + ');}
+function _pcName(r){var h=(r.plan&&!(r.earth>0))?'<div class="xl-skip" style="font-size:.62rem;color:var(--orange)">الأعمال الترابية من غير مبلغ</div>':'';return _pcName0(r)+h;}
+function _pcName0(r){return '<a href="javascript:void(0)" onclick="openProjectHub(\''+r.code+'\')" style="color:var(--accent2);font-weight:700">'+_hubEsc(r.name)+'</a><span style="display:none"> | </span> <span style="font-size:.68rem;color:var(--muted)">'+r.code+'</span>';}
+// plots x the given months; withPhase adds the phase each plot is in (single month view)
+function _pcPlotTable(rows,keys,withPhase){
+  var tk={};var gt=0;
+  var body=rows.map(function(r,i){var rt=0;var cells=keys.map(function(k){var v=_pcAmt(r,k);rt+=v;tk[k]=(tk[k]||0)+v;return v>0.5?_acTd(v,_acFmt(v)):'<td style="text-align:center;color:var(--muted)">—</td>';}).join('');gt+=rt;
+    return '<tr><td style="color:var(--muted)">'+(i+1)+'</td><td>'+_pcName(r)+'</td>'+(withPhase?'<td style="font-size:.74rem">'+(keys.map(function(k){return _pcPhaseIn(r,k);}).filter(Boolean)[0]||'—')+'</td>':'<td style="white-space:nowrap;font-size:.74rem">'+_pcDate(r.plan.start)+'</td>')+cells+(keys.length>1?_acTd(rt,'<b>'+_acFmt(rt)+'</b>'):'')+'</tr>';}).join('');
+  var foot='<tr style="font-weight:800;background:rgba(255,255,255,.04)"><td></td><td colspan="2">الإجمالي ('+rows.length+' قطعة)</td>'+keys.map(function(k){return _acTd(tk[k]||0,_acFmt(tk[k]||0));}).join('')+(keys.length>1?_acTd(gt,'<span style="color:var(--green)">'+_acFmt(gt)+'</span>'):'')+'</tr>';
+  return '<div style="overflow:auto"><table class="project-table" data-xl-num="1"><thead><tr><th>#</th><th>القطعة</th><th>'+(withPhase?'المرحلة':'البداية')+'</th>'+keys.map(function(k){return '<th style="white-space:nowrap">'+_acMonthLbl(k)+'</th>';}).join('')+(keys.length>1?'<th>الإجمالي</th>':'')+'</tr></thead><tbody>'+body+foot+'</tbody></table></div>';
+}
+function _pcUnsTable(list,ed,inp){
+  return '<div style="overflow:auto"><table class="project-table"><thead><tr><th>#</th><th>القطعة</th><th>التكلفة شاملة الترابية</th><th>تاريخ البداية</th><th>إحلال</th></tr></thead><tbody>'
+    +list.map(function(r,i){return '<tr><td style="color:var(--muted)">'+(i+1)+'</td><td>'+_pcName(r)+(r.area?'':'<div style="font-size:.64rem;color:var(--red)">المساحة ناقصة</div>')+'</td>'+_acTd(r.all,_acFmt(r.all))+'<td>'+_pcStartIn(r,ed,inp)+'</td><td>'+_pcReplIn(r,ed)+'</td></tr>';}).join('')+'</tbody></table></div>';
 }
 function _pcToggle(m){_PC_OPEN[m]=!_PC_OPEN[m];renderProjCash();}
 function _pcStartIn(r,ed,inp){
@@ -10749,7 +10769,7 @@ function renderProjCash(){
   var inp='background:var(--bg,#0f172a);border:1px solid var(--border);color:#e2e8f0;border-radius:6px;padding:3px 6px;font-family:Cairo,sans-serif;font-size:.75rem;';
   var tot=A.keys.reduce(function(s,k){return s+A.months[k].t;},0);
   var peakK=A.keys.slice().sort(function(a,b){return A.months[b].t-A.months[a].t;})[0];
-  var nowK=_pcKey(Date.now());var next3=A.keys.filter(function(k){return k>=nowK;}).slice(0,3).reduce(function(s,k){return s+A.months[k].t;},0);
+  var nowK=_pcKey(Date.now());var next3=_pcNextKeys(3).reduce(function(s,k){return s+(A.months[k]?A.months[k].t:0);},0);
   var durIn=function(k,lbl){return '<label style="font-size:.76rem;white-space:nowrap">'+lbl+' '+(ed?'<input type="text" inputmode="decimal" value="'+D[k]+'" onchange="_pcSetDur(\''+k+'\',this.value)" style="'+inp+'width:46px;text-align:center">':'<b>'+D[k]+'</b>')+' شهر</label>';};
   var finM=D.mas+D.pla+D.gen;
   var cum=0;
@@ -10769,21 +10789,38 @@ function renderProjCash(){
       +_acTd(rowTot,'<b>'+_acFmt(rowTot)+'</b>')+cells+'</tr>';}).join('');
   var pFoot=A.sch.length?'<tr style="font-weight:800;background:rgba(255,255,255,.04)"><td></td><td colspan="4">إجمالي الشهر</td>'+_acTd(tot,_acFmt(tot))+A.keys.map(function(k){return _acTd(A.months[k].t,_acFmt(A.months[k].t));}).join('')+'</tr>':'';
   var chartRows=A.keys.map(function(k){var M=A.months[k];return {label:_acMonthLbl(k),key:k,parts:[{n:'أعمال ترابية',v:M.earth,c:_PC_COL.earth},{n:'هيكل',v:M.str,c:_PC_COL.str},{n:'تشطيب',v:M.fin,c:_PC_COL.fin}]};});
-  var unsHtml=A.uns.length?'<div class="card" style="margin-top:12px;padding:12px"><div style="font-weight:700;margin-bottom:6px">⏳ مشروعات لسه ملهاش تاريخ بداية ('+A.uns.length+') <span style="font-size:.72rem;color:var(--muted);font-weight:400">مش داخلة في الحساب</span></div>'
+  var unsHtml=(A.uns.length&&_PC_VIEW!=='uns'&&!(_PC_VIEW&&!A.sch.length))?'<div class="card" style="margin-top:12px;padding:12px"><div style="font-weight:700;margin-bottom:6px">⏳ مشروعات لسه ملهاش تاريخ بداية ('+A.uns.length+') <span style="font-size:.72rem;color:var(--muted);font-weight:400">مش داخلة في الحساب</span></div>'
     +'<div style="overflow:auto"><table class="project-table"><thead><tr><th>المشروع</th><th>التكلفة شاملة الترابية</th><th>تاريخ البداية</th><th>إحلال</th></tr></thead><tbody>'
     +A.uns.map(function(r){return '<tr><td><a href="javascript:void(0)" onclick="openProjectHub(\''+r.code+'\')" style="color:var(--accent2)">'+_hubEsc(r.name)+'</a> <span style="font-size:.68rem;color:var(--muted)">'+r.code+'</span>'+(r.area?'':'<div style="font-size:.64rem;color:var(--red)">المساحة ناقصة</div>')+'</td>'+_acTd(r.all,_acFmt(r.all))+'<td>'+_pcStartIn(r,ed,inp)+'</td><td>'+_pcReplIn(r,ed)+'</td></tr>';}).join('')+'</tbody></table></div></div>':'';
+  var panel='';var V=_PC_VIEW;
+  if(V){
+    var hd=function(t,sub){return '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="font-size:.95rem">'+t+'</b>'+(sub?'<span style="font-size:.72rem;color:var(--muted)">'+sub+'</span>':'')+'<button type="button" class="form-btn" onclick="_pcView(\'\')" style="margin-right:auto;padding:2px 10px">✕ قفل</button></div>';};
+    var noSch=!A.sch.length;
+    var emptyNote=function(msg){return '<div style="font-size:.8rem;color:var(--orange);margin-bottom:8px">'+msg+'</div>'+(A.uns.length?_pcUnsTable(A.uns,ed,inp):'');};
+    var inner='';
+    if(V==='all'){inner=hd('📋 احتياجات كل قطعة شهر بشهر',A.sch.length+' قطعة متجدولة')+(noSch?emptyNote('لسه مفيش قطعة ليها تاريخ بداية. اكتب التاريخ هنا والجدول يطلع على طول.'):_pcPlotTable(A.sch,A.keys,false));}
+    else if(V==='next3'){var nk=_pcNextKeys(3);var L=A.sch.filter(function(r){return nk.some(function(k){return _pcAmt(r,k)>0.5||!!_pcPhaseIn(r,k);});});
+      inner=hd('⏭️ المطلوب في '+nk.map(_acMonthLbl).join(' و '),L.length+' قطعة شغالة في الشهور دي')+(L.length?_pcPlotTable(L,nk,true):emptyNote(noSch?'لسه مفيش قطعة ليها تاريخ بداية، فمفيش صرف محسوب في الشهور دي.':'مفيش قطعة عليها صرف في الشهور دي. أول صرف محسوب '+_acMonthLbl(A.keys[0])+'.'));}
+    else if(V==='peak'){var L2=peakK?A.sch.filter(function(r){return _pcAmt(r,peakK)>0.5;}).sort(function(a,b){return _pcAmt(b,peakK)-_pcAmt(a,peakK);}):[];
+      inner=hd('📈 أعلى شهر'+(peakK?': '+_acMonthLbl(peakK):''),peakK?'القطع اللي عليها صرف في الشهر ده والمرحلة بتاعة كل واحدة':'')+(L2.length?_pcPlotTable(L2,[peakK],true):emptyNote('لسه مفيش قطعة ليها تاريخ بداية.'));}
+    else if(V==='period'){inner=hd('🗓️ الفترة شهر بشهر','دوس على أي شهر تشوف قطعه')+(A.keys.length?'<div style="overflow:auto"><table class="project-table" data-xl-num="1"><thead><tr><th>الشهر</th><th>أعمال ترابية</th><th>هيكل</th><th>تشطيب</th><th>إجمالي الشهر</th><th>التراكمي</th><th>عدد المشروعات</th></tr></thead><tbody>'+mBody+mFoot+'</tbody></table></div>':emptyNote('لسه مفيش قطعة ليها تاريخ بداية.'));}
+    else if(V==='uns'){inner=hd('⏳ قطع لسه ملهاش تاريخ بداية',A.uns.length+' قطعة • اكتب التاريخ وعلّم الإحلال من هنا')+(A.uns.length?_pcUnsTable(A.uns,ed,inp):'<div style="color:var(--green);font-size:.8rem">كل القطع ليها تاريخ بداية ✓</div>');}
+    panel='<div id="pcPanel" class="card" style="margin-bottom:12px;padding:12px;border:1px solid var(--accent2)">'+inner+'</div>';
+  }
+  var kc=function(v){return ' style="cursor:pointer'+(V===v?';outline:2px solid var(--accent2)':'')+'" onclick="_pcView(\''+v+'\')" title="دوس تشوف التفاصيل لكل قطعة"';};
+  var more=function(v){return '<div class="xl-skip" style="font-size:.64rem;color:var(--accent2);margin-top:2px">'+(V===v?'▴ قفل التفاصيل':'▾ التفاصيل لكل قطعة')+'</div>';};
   el.innerHTML='<div class="section-title">💸 الاحتياجات المالية الشهرية</div>'
     +'<div style="font-size:.8rem;color:var(--muted);margin:-4px 0 12px;line-height:1.7">محسوبة من التكلفة التقديرية لمشروعات "جارى الترخيص". كل مشروع بيبدأ من تاريخ البداية بالترتيب: أعمال ترابية، بعدها الهيكل (60%)، بعدها المباني والبياض والتشطيبات العامة (40% متوزعة بالتساوي على شهور التشطيب). فلوس كل مرحلة متوزعة بالتساوي على أيامها.</div>'
     +'<div class="card" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px;padding:12px">'
       +'<span style="font-size:.8rem;font-weight:700">مدد المراحل:</span>'+durIn('er','ترابية بإحلال')+durIn('en','ترابية بدون إحلال')+durIn('str','الهيكل')+durIn('mas','مباني')+durIn('pla','بياض')+durIn('gen','تشطيبات عامة')
       +'<span style="font-size:.72rem;color:var(--muted)">(نص شهر = أسبوعين) • التشطيب كله '+finM+' شهور</span></div>'
     +'<div class="kpi-grid" style="margin-bottom:12px">'
-      +'<div class="kpi green"><div class="kpi-val" style="font-size:1.05rem">'+_acM(tot)+'</div><div class="kpi-lbl">إجمالي الاحتياجات</div><div class="kpi-sub">'+_acFmt(tot)+' ج.م • '+A.sch.length+' مشروع</div></div>'
-      +'<div class="kpi blue"><div class="kpi-val" style="font-size:1.05rem">'+_acM(next3)+'</div><div class="kpi-lbl">المطلوب في أول 3 شهور جاية</div><div class="kpi-sub">من '+_acMonthLbl(nowK)+'</div></div>'
-      +'<div class="kpi orange"><div class="kpi-val" style="font-size:1.05rem">'+(peakK?_acM(A.months[peakK].t):'—')+'</div><div class="kpi-lbl">أعلى شهر</div><div class="kpi-sub">'+(peakK?_acMonthLbl(peakK):'')+'</div></div>'
-      +'<div class="kpi"><div class="kpi-val" style="font-size:1.05rem">'+(A.keys.length?_acMonthLbl(A.keys[0])+' ← '+_acMonthLbl(A.keys[A.keys.length-1]):'—')+'</div><div class="kpi-lbl">الفترة</div><div class="kpi-sub">'+A.keys.length+' شهر</div></div>'
-      +(A.uns.length?'<div class="kpi red"><div class="kpi-val" style="color:var(--red)">'+A.uns.length+'</div><div class="kpi-lbl">مشروع ملوش تاريخ بداية</div><div class="kpi-sub">تحت في آخر الصفحة</div></div>':'')
-    +'</div>'
+      +'<div class="kpi green"'+kc('all')+'><div class="kpi-val" style="font-size:1.05rem">'+_acM(tot)+'</div><div class="kpi-lbl">إجمالي الاحتياجات</div><div class="kpi-sub">'+_acFmt(tot)+' ج.م • '+A.sch.length+' مشروع</div>'+more('all')+'</div>'
+      +'<div class="kpi blue"'+kc('next3')+'><div class="kpi-val" style="font-size:1.05rem">'+_acM(next3)+'</div><div class="kpi-lbl">المطلوب في أول 3 شهور جاية</div><div class="kpi-sub">من '+_acMonthLbl(nowK)+'</div>'+more('next3')+'</div>'
+      +'<div class="kpi orange"'+kc('peak')+'><div class="kpi-val" style="font-size:1.05rem">'+(peakK?_acM(A.months[peakK].t):'—')+'</div><div class="kpi-lbl">أعلى شهر</div><div class="kpi-sub">'+(peakK?_acMonthLbl(peakK):'')+'</div>'+more('peak')+'</div>'
+      +'<div class="kpi"'+kc('period')+'><div class="kpi-val" style="font-size:1.05rem">'+(A.keys.length?_acMonthLbl(A.keys[0])+' ← '+_acMonthLbl(A.keys[A.keys.length-1]):'—')+'</div><div class="kpi-lbl">الفترة</div><div class="kpi-sub">'+A.keys.length+' شهر</div>'+more('period')+'</div>'
+      +(A.uns.length?'<div class="kpi red"'+kc('uns')+'><div class="kpi-val" style="color:var(--red)">'+A.uns.length+'</div><div class="kpi-lbl">مشروع ملوش تاريخ بداية</div><div class="kpi-sub">دوس تكتب التواريخ</div>'+more('uns')+'</div>':'')
+    +'</div>'+panel
     +(A.keys.length?'<div class="chart-card" style="margin-bottom:12px"><div class="chart-title">💸 الكاش المطلوب كل شهر <span style="font-size:.7rem;color:var(--muted)">(دوس على الشهر تشوف المشروعات)</span></div>'
         +_acLegend([{n:'أعمال ترابية',c:_PC_COL.earth},{n:'هيكل',c:_PC_COL.str},{n:'تشطيب',c:_PC_COL.fin}])
         +_acHBars(chartRows,{lw:100,onclick:function(r){return "_pcToggle('"+r.key+"')";}})+'</div>'
