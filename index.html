@@ -553,7 +553,7 @@ function _projHubHtml(code){
   var std=(typeof _STD_BOQ_DATA!=='undefined'?_STD_BOQ_DATA:[]).filter(function(d){return d.project===code;});
   var whOut=(typeof _WAREHOUSE_DATA!=='undefined'?_WAREHOUSE_DATA:[]).filter(function(d){return d.project===code&&d.type==='صرف';}).length;
   var cfOn=!!(typeof _CF_MONTHS_DATA!=='undefined'&&_CF_MONTHS_DATA[code]);
-  return '<div class="hub-wrap"><div class="hub-head">🔗 صفحة المشروع — كل البيانات المربوطة بـ '+_hubEsc(_projName(code))+'</div><div class="hub-grid">'
+  return _quickPanelHtml(code)+'<div class="hub-wrap"><div class="hub-head">🔗 صفحة المشروع — كل البيانات المربوطة بـ '+_hubEsc(_projName(code))+'</div><div class="hub-grid">'
     +tile('🛒','طلبات الشراء',pos.length,openPo+' مفتوح'+(latePo?' • <b style="color:var(--red)">'+latePo+' متأخر</b>':''),'purchases',latePo?'var(--red)':'var(--accent)')
     +tile('📦','التوريدات',dl.length,lastDl?'آخر استلام '+_hubEsc(lastDl):'لا يوجد استلام','deliveries','var(--blue)')
     +tile('🏭','صرف من المخزن',whOut,'حركة صرف للمشروع','warehouse','var(--accent2)')
@@ -729,7 +729,7 @@ async function _checkCreds(u,p){
   if(st)return{username:st.username,role:_getEffectiveRole(st.username),fullname:st.fullname||st.username};
   return null;
 }
-const _ROLE_LABEL={admin:'📊 Engineering Director',chairman:'👑 Chairman',ceo:'🏛 CEO',hcc:'🏗 HCC Engineer',editor:'🏗️ Technical Office Manager',engineer:'📐 Technical Office Eng.',supervisor:'👷 Site Engineer',sitemanager:'🏗 مدير الموقع',foreman:'🦺 مشرفين',storekeeper:'📦 أمين مخزن',finance:'💰 مدير مالي',customerservice:'📞 خدمة عملاء',procurement:'🛒 مشتريات',viewer:'👁 مشاهد',nile_purchasing:'🛒 مشتريات نايل',nile_storekeeper:'📦 أمين مخازن نايل'};
+const _ROLE_LABEL={admin:'📊 Engineering Director Ahram',chairman:'👑 Chairman',ceo:'🏛 CEO',hcc:'🏗 HCC Engineer',editor:'🏗️ Technical Office Manager',engineer:'📐 Technical Office Eng.',supervisor:'👷 Site Engineer',sitemanager:'🏗 مدير الموقع',foreman:'🦺 مشرفين',storekeeper:'📦 أمين مخزن',finance:'💰 مدير مالي',customerservice:'📞 خدمة عملاء',procurement:'🛒 مشتريات',viewer:'👁 مشاهد',nile_purchasing:'🛒 مشتريات نايل',nile_storekeeper:'📦 أمين مخازن نايل'};
 let _CUSTOM_ROLE_LABELS={};
 function _getRoleLabel(r){return (_EXTRA_ROLES[r]&&_EXTRA_ROLES[r].label)||_CUSTOM_ROLE_LABELS[r]||_ROLE_LABEL[r]||r;}
 function _initRoleLabelsListener(){
@@ -1024,7 +1024,7 @@ function _applyTabVisibility(role){
     const pr=perm[t.id];
     let allowed=forced.includes(t.id)||!pr||pr[role]!==false;
     if(t.id==='portfolio')allowed=(role==='admin')||!!(pr&&pr[role]===true); // المحفظة: للمسموح لهم صراحةً فقط
-    if(only)allowed=only.includes(t.id); // أدوار مقيّدة: تابات محددة فقط
+    if(only)allowed=only.includes(t.id);if(role==='admin')allowed=true; // أدوار مقيّدة: تابات محددة فقط
     btn.style.display=allowed?'':'none';
   });
   // Always hide admin tab for non-admin roles
@@ -1058,7 +1058,7 @@ function renderTabPermissions(){
   const p=_getTabPerm();
   const roles=['chairman','ceo','hcc','editor','engineer','supervisor','sitemanager','foreman','storekeeper','finance','customerservice','procurement','viewer','nile_purchasing','nile_storekeeper'].map(id=>({id,label:_getRoleLabel(id)}));
   const thead='<tr style="background:var(--panel)"><th style="text-align:right;padding:8px 12px">التبويب</th>'
-    +'<th style="text-align:center;padding:8px 6px;font-size:.75rem">📊 Engineering Director</th>'
+    +'<th style="text-align:center;padding:8px 6px;font-size:.75rem">📊 Engineering Director Ahram</th>'
     +roles.map(r=>'<th style="text-align:center;padding:8px 6px;font-size:.75rem">'+r.label+'</th>').join('')+'</tr>';
   const rows=_TABS_CONFIG.map(t=>{
     const cells=roles.map(r=>{
@@ -1217,7 +1217,7 @@ function _applySectionPerms(tabId){
       const el=document.getElementById(s.id);
       if(!el)return;
       const tp=perm[tid]&&perm[tid][s.id];
-      const allowed=!tp||tp[role]!==false;
+      const allowed=role==='admin'||!tp||tp[role]!==false;
       el.style.display=allowed?'':'none';
     });
   });
@@ -1570,7 +1570,7 @@ function filterProjects(){
     <td style="color:var(--accent2);font-weight:700">${p.code}</td>
     <td style="font-weight:600;cursor:pointer;color:var(--accent2)" onclick="openProjectHub('${p.code}')" title="افتح صفحة المشروع">${p.name} <span style="font-size:.6rem;opacity:.6">↗</span><br><span style="font-size:.68rem;color:var(--muted);font-weight:400">${(window._PROJ_AREAS&&window._PROJ_AREAS[p.code]&&window._PROJ_AREAS[p.code].area)?window._PROJ_AREAS[p.code].area.toLocaleString('ar-EG')+' م²':''}</span></td>
     <td style="color:var(--muted)">${p.locLabel}</td>
-    <td><span class="status-badge ${statusClass(p.status)}">${p.status}</span></td>
+    <td>${_canEdit?_stSel(p.code,p.status):`<span class="status-badge ${statusClass(p.status)}">${p.status}</span>`}</td>
     <td><div class="pct-bar"><div class="pct-fill" style="width:${p.pct}%;background:${pctColor(p.pct)}"></div></div><span style="font-size:.73rem">${p.pct}%</span></td>
     <td>${_canEdit?_phSel(p.code,'door',dv,'باب'):tagHtml(dv,'باب')}</td>
     <td>${_canEdit?_phSel(p.code,'internal',iv,'داخلي'):tagHtml(iv,'داخلي')}</td>
@@ -1718,13 +1718,13 @@ function renderUpdates(){
     const pct=u?u.pct:proj.pct;
 
     const pkgsHtml=u&&u.packages&&u.packages.length
-      ? u.packages.map(pk=>{
+      ? u.packages.map((pk,_pi)=>{
           const fill=pctColor(pk.p);
           const noteHtml=pk.note?`<div class="pkg-note">💬 ${pk.note}</div>`:'';
           return `<div class="pkg-row">
             <span class="pkg-lbl">${pk.n}</span>
             <div class="pkg-track"><div class="pkg-fill" style="width:${pk.p}%;background:${fill}"></div></div>
-            <span class="pkg-pct" style="color:${fill}">${pk.p}%</span>
+            ${_qCanEdit()?_pkgSel(code,_pi,pk.p):`<span class="pkg-pct" style="color:${fill}">${pk.p}%</span>`}
           </div>${noteHtml}`;
         }).join('')
       : `<div style="color:var(--muted);font-size:.75rem;padding:10px 0;text-align:center;opacity:.65">📋 في انتظار تحديث الموقع</div>`;
@@ -1746,6 +1746,7 @@ function renderUpdates(){
           <div class="update-loc">${proj.locLabel} • ${proj.code} • ${ti.area}</div>
           <div style="margin-top:5px"><span style="background:${ti.bg};color:${ti.color};border:1px solid ${ti.border};border-radius:6px;padding:2px 9px;font-size:.69rem;font-weight:700">${ti.label}</span></div>
           ${actInfo}${dayInfo}${updateInfo}
+          ${_qCanEdit()?`<button class="q-chip sm" style="margin-top:6px" onclick="openProjectHub('${code}')">⚡ تحديث سريع</button>`:''}
         </div>
         <div style="text-align:center;margin-right:4px">${ring(pct)}<div style="font-size:.65rem;color:var(--muted);margin-top:2px">إنجاز</div></div>
       </div>
@@ -2460,7 +2461,7 @@ function updateProjectPhase(code, field, val){
 }
 function _phSel(code, field, val, lbl){
   const col = val==='تم'?'var(--green)':val==='جارى'?'var(--yellow)':'var(--muted)';
-  return `<select onchange="updateProjectPhase('${code}','${field}',this.value)"
+  return `<select data-xv="1" onchange="updateProjectPhase('${code}','${field}',this.value)"
     style="background:transparent;border:none;color:${col};font-size:.71rem;font-family:Cairo,sans-serif;cursor:pointer;outline:none;max-width:70px;direction:rtl">
     <option value="" ${!val?'selected':''}>–${lbl}</option>
     <option value="جارى" ${val==='جارى'?'selected':''}>⟳${lbl}</option>
@@ -10165,6 +10166,268 @@ function startApp(){
   else{document.getElementById('loginOverlay').style.display='flex';}
 })();
 
+
+// ============ ROUND 3: QUICK UPDATE + EXCEL EVERYWHERE ============
+const _Q_STATUSES=['جارى اعمال الهيكل','جارى تشطيب الوجهات','جارى التشطيب الداخلي','تم الانتهاء من الاعمال','جارى الترخيص','تحت الترخيص'];
+const _Q_ST_ICON={'جارى اعمال الهيكل':'🏗','جارى تشطيب الوجهات':'🏠','جارى التشطيب الداخلي':'🪟','تم الانتهاء من الاعمال':'✅','جارى الترخيص':'📄','تحت الترخيص':'📁'};
+function _qCanEdit(){
+  var b=_getBaseRole(window._CURRENT_ROLE||'viewer');
+  return b==='admin'||b==='chairman'||b==='editor'||b==='engineer'||b==='supervisor'||b==='sitemanager';
+}
+function _qAttr(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function _qJs(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");}
+function _qToast(msg){
+  var t=document.getElementById('qToast');
+  if(!t){t=document.createElement('div');t.id='qToast';t.className='q-toast';document.body.appendChild(t);}
+  t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('show');},1800);
+}
+function _qRefreshModal(code){
+  var m=document.getElementById('projectModal');
+  if(!m||m.style.display!=='block')return;
+  var sc=m.scrollTop;
+  try{openProjectHub(code);}catch(e){}
+  m.scrollTop=sc;
+}
+function _qUpd(code){
+  var proj=PROJECTS.find(function(p){return p.code===code;});
+  var upd=UPDATES.find(function(u){return u.code===code;});
+  if(!upd){UPDATES.push({code:code,status:proj?proj.status:'',pct:proj?proj.pct||0:0,packages:[],last_updated:todayAr()});upd=UPDATES[UPDATES.length-1];}
+  if(!upd.packages)upd.packages=[];
+  return upd;
+}
+function _qDone(code,msg){
+  refreshAll();saveToStorage();
+  try{populateFormDropdowns();}catch(e){}
+  addChangelog(msg);
+  _qRefreshModal(code);
+  _qToast('✓ اتحفظ: '+msg);
+}
+function _qSetStatus(code,newStatus){
+  if(!_qCanEdit()||!newStatus)return;
+  var proj=PROJECTS.find(function(p){return p.code===code;});if(!proj)return;
+  var old=proj.status;if(old===newStatus)return;
+  proj.status=newStatus;
+  var EXEC=new Set(['جارى اعمال الهيكل','جارى تشطيب الوجهات','جارى التشطيب الداخلي']);
+  var upd=UPDATES.find(function(u){return u.code===code;});
+  if(!upd&&EXEC.has(newStatus))UPDATES.push({code:code,status:newStatus,pct:proj.pct||0,packages:[],last_updated:todayAr()});
+  else if(upd){upd.status=newStatus;upd.last_updated=todayAr();}
+  if(typeof _PROJ_STATUS_OVR!=='undefined')_PROJ_STATUS_OVR[code]={status:newStatus};
+  _DB.ref('/project_status/'+code).set({status:newStatus,ts:new Date().toISOString()}).then(function(){_fbOk();}).catch(function(e){_fbErr('project_status',e);});
+  try{var ps=JSON.parse(localStorage.getItem('nile_proj_status')||'{}');ps[code]={status:newStatus};localStorage.setItem('nile_proj_status',JSON.stringify(ps));}catch(e){}
+  _qDone(code,'تغيير حالة '+code+' ('+proj.name+') من '+old+' إلى '+newStatus);
+}
+function _qSetTotal(code,v){
+  if(!_qCanEdit())return;v=Math.max(0,Math.min(100,parseInt(v,10)));if(isNaN(v))return;
+  var proj=PROJECTS.find(function(p){return p.code===code;});if(proj)proj.pct=v;
+  var upd=_qUpd(code);upd.pct=v;upd.last_updated=todayAr();
+  _qDone(code,'تحديث '+code+' ('+_projName(code)+') → '+v+'%');
+}
+function _qSetPkg(code,idx,v){
+  if(!_qCanEdit())return;v=Math.max(0,Math.min(100,parseInt(v,10)));if(isNaN(v))return;
+  var upd=_qUpd(code);var pk=upd.packages[idx];if(!pk)return;
+  pk.p=v;upd.last_updated=todayAr();
+  _qDone(code,pk.n+' في '+code+' → '+(v===100?'تم ✓':v+'%'));
+}
+function _qAddPkg(code){
+  if(!_qCanEdit())return;
+  var n=(prompt('اسم البند الجديد:')||'').trim();if(!n)return;
+  var upd=_qUpd(code);upd.packages.push({n:n,p:0,note:''});upd.last_updated=todayAr();
+  _qDone(code,'بند جديد '+n+' في '+code);
+}
+function _qSetAct(code,v){
+  if(!_qCanEdit())return;
+  if(v==='__other__'){v=(prompt('النشاط الجاري:')||'').trim();if(!v){_qRefreshModal(code);return;}}
+  var upd=_qUpd(code);upd.current_activity=v;upd.last_updated=todayAr();
+  _qDone(code,'تحديث متابعة '+code+(v?' — '+v:''));
+}
+function _qSetField(code,f,v){
+  if(!_qCanEdit())return;
+  var upd=_qUpd(code);
+  if(f==='planned_pct'){if(v===''){delete upd.planned_pct;}else{v=parseInt(v,10);if(isNaN(v))return;upd.planned_pct=Math.max(0,Math.min(100,v));}}
+  else if(f==='bl_days'){v=parseInt(v,10);if(isNaN(v)||v<1)return;upd.bl_days=v;}
+  else if(f==='start'){upd.start=v||'';}
+  else return;
+  upd.last_updated=todayAr();
+  _qDone(code,'تحديث متابعة '+code+' — '+({planned_pct:'المخطط %',bl_days:'أيام البرنامج',start:'تاريخ البدء'}[f])+': '+(v===''?'افتراضي':v));
+}
+function _qSetPhase(code,f,v){
+  if(!_qCanEdit())return;
+  updateProjectPhase(code,f,v);
+  addChangelog(({door:'باب',internal:'داخلي',garage:'جراج',landscape:'لاندسكيب',meters:'عدادات'}[f]||f)+' في '+code+' → '+(v||'لم يبدأ'));
+  _qRefreshModal(code);_qToast('✓ اتحفظ');
+}
+function _qPctOpts(cur){
+  var o='',has=false;
+  for(var i=0;i<=100;i+=10){if(i===cur)has=true;o+='<option value="'+i+'"'+(i===cur?' selected':'')+'>'+(i===100?'✓ تم 100%':i+'%')+'</option>';}
+  if(!has)o='<option value="'+cur+'" selected>'+cur+'%</option>'+o;
+  return o;
+}
+// Status dropdown used inside tables
+function _stSel(code,st){
+  var o=_Q_STATUSES.map(function(s){return '<option value="'+_qAttr(s)+'"'+(s===st?' selected':'')+'>'+_Q_ST_ICON[s]+' '+s+'</option>';}).join('');
+  if(_Q_STATUSES.indexOf(st)<0)o='<option value="'+_qAttr(st)+'" selected>'+_qAttr(st)+'</option>'+o;
+  return '<select data-xv="1" class="q-st-sel status-badge '+statusClass(st)+'" title="غيّر الحالة" onchange="_qSetStatus(\''+code+'\',this.value)">'+o+'</select>';
+}
+// Package % dropdown used in the updates cards
+function _pkgSel(code,idx,p){
+  return '<select data-xv="1" class="q-pkg-sel" title="غيّر النسبة" onchange="_qSetPkg(\''+code+'\','+idx+',this.value)">'+_qPctOpts(p||0)+'</select>';
+}
+// The quick update panel at the top of every project page
+function _quickPanelHtml(code){
+  if(!_qCanEdit())return '';
+  var proj=PROJECTS.find(function(p){return p.code===code;})||{};
+  var upd=UPDATES.find(function(u){return u.code===code;})||{};
+  var pct=upd.pct!=null?upd.pct:(proj.pct||0);
+  var st=proj.status||upd.status||'';
+  var stBtns=_Q_STATUSES.map(function(s){return '<button class="q-chip'+(s===st?' on':'')+'" onclick="_qSetStatus(\''+code+'\',\''+_qJs(s)+'\')">'+_Q_ST_ICON[s]+' '+s+'</button>';}).join('');
+  var pctBtns=[0,10,20,30,40,50,60,70,80,90,100].map(function(v){return '<button class="q-chip sm'+(v===pct?' on':'')+'" onclick="_qSetTotal(\''+code+'\','+v+')">'+v+'%</button>';}).join('');
+  var phL={door:'باب',internal:'داخلي',garage:'جراج',landscape:'لاندسكيب',meters:'عدادات'};
+  var phHtml=Object.keys(phL).map(function(f){
+    var v=_pv(code,f)||'';
+    return '<div class="q-ph"><span>'+phL[f]+'</span>'+['','جارى','تم'].map(function(x){
+      return '<button class="q-chip sm'+(x===v?' on':'')+'" onclick="_qSetPhase(\''+code+'\',\''+f+'\',\''+x+'\')">'+(x===''?'– لم يبدأ':x==='جارى'?'⟳ جارى':'✓ تم')+'</button>';}).join('')+'</div>';
+  }).join('');
+  var pk=(upd.packages||[]);
+  var pkHtml=pk.length?pk.map(function(k,i){
+    var p=k.p||0;
+    var quick=[0,25,50,75].map(function(v){return '<button class="q-chip sm'+(v===p?' on':'')+'" onclick="_qSetPkg(\''+code+'\','+i+','+v+')">'+v+'%</button>';}).join('')
+      +'<button class="q-chip sm done'+(p===100?' on':'')+'" onclick="_qSetPkg(\''+code+'\','+i+',100)">✓ تم</button>';
+    return '<div class="q-pk"><span class="q-pk-n">'+_hubEsc(k.n)+'</span><span class="q-pk-b">'+quick
+      +'<select class="q-pkg-sel" onchange="_qSetPkg(\''+code+'\','+i+',this.value)">'+_qPctOpts(p)+'</select></span></div>';
+  }).join(''):'<div style="color:var(--muted);font-size:.75rem">مفيش بنود لسه للمشروع ده.</div>';
+  var acts=[];
+  pk.forEach(function(k){if((k.p||0)>0&&(k.p||0)<100)acts.push('جارى '+k.n);});
+  pk.forEach(function(k){if((k.p||0)===0)acts.push('جارى '+k.n);});
+  pk.forEach(function(k){if((k.p||0)===100)acts.push('تم '+k.n);});
+  var cur=upd.current_activity||'';
+  var actOpts='<option value="">— بدون نشاط —</option>'+(cur&&acts.indexOf(cur)<0?'<option selected value="'+_qAttr(cur)+'">'+_qAttr(cur)+'</option>':'')
+    +acts.map(function(a){return '<option value="'+_qAttr(a)+'"'+(a===cur?' selected':'')+'>'+_qAttr(a)+'</option>';}).join('')
+    +'<option value="__other__">✏️ نشاط تاني...</option>';
+  var pl=upd.planned_pct!=null?upd.planned_pct:'';
+  return '<div class="q-panel" id="qpanel-'+code+'">'
+    +'<div class="q-head">⚡ تحديث سريع — أي اختيار بيتحفظ على طول</div>'
+    +'<div class="q-row"><div class="q-lbl">الحالة</div><div class="q-chips">'+stBtns+'</div></div>'
+    +'<div class="q-row"><div class="q-lbl">الإنجاز الكلي</div><div class="q-chips">'+pctBtns+'<b class="q-cur">'+pct+'%</b></div></div>'
+    +'<div class="q-row"><div class="q-lbl">مراحل التسليم</div><div class="q-chips">'+phHtml+'</div></div>'
+    +'<div class="q-row"><div class="q-lbl">بنود الأعمال</div><div class="q-pks">'+pkHtml+'<button class="q-chip sm" onclick="_qAddPkg(\''+code+'\')">➕ بند جديد</button></div></div>'
+    +'<div class="q-row"><div class="q-lbl">النشاط الجاري</div><div class="q-chips"><select class="q-in" onchange="_qSetAct(\''+code+'\',this.value)">'+actOpts+'</select></div></div>'
+    +'<div class="q-row"><div class="q-lbl">البرنامج</div><div class="q-chips">'
+      +'<label class="q-f">تاريخ البدء <input type="date" dir="ltr" class="q-in" value="'+_qAttr(upd.start||'')+'" onchange="_qSetField(\''+code+'\',\'start\',this.value)"></label>'
+      +'<label class="q-f">المخطط % <select class="q-in" onchange="_qSetField(\''+code+'\',\'planned_pct\',this.value)"><option value=""'+(pl===''?' selected':'')+'>تلقائي</option>'+[0,10,20,30,40,50,60,70,80,90,100].map(function(v){return '<option value="'+v+'"'+(v===pl?' selected':'')+'>'+v+'%</option>';}).join('')+(pl!==''&&pl%10?'<option value="'+pl+'" selected>'+pl+'%</option>':'')+'</select></label>'
+      +'<label class="q-f">أيام البرنامج <select class="q-in" onchange="_qSetField(\''+code+'\',\'bl_days\',this.value)">'+[[upd.bl_days||'','—']].concat([70,90,120,180,270,365,450,540].map(function(v){return [v,v+' يوم'];})).map(function(a,j){return '<option value="'+a[0]+'"'+(j===0?' selected':'')+(j===0&&!a[0]?' disabled':'')+'>'+(j===0?(a[0]?a[0]+' يوم':'—'):a[1])+'</option>';}).join('')+'</select></label>'
+    +'</div></div>'
+    +'</div>';
+}
+
+// ---- Excel export for every table ----
+function _xlName(s){return String(s||'').replace(/[\\\/\?\*\[\]:]/g,' ').replace(/\s+/g,' ').trim();}
+function _xlTabLabel(tbl){
+  var c=tbl.closest('.content');
+  if(c&&c.id&&c.id.indexOf('tab-')===0){
+    var id=c.id.slice(4);
+    var tb=Array.prototype.find.call(document.querySelectorAll('.tab'),function(el){return (el.getAttribute('onclick')||'').indexOf("'"+id+"'")>=0;});
+    if(tb)return _xlName(tb.textContent.replace(/[^؀-ۿA-Za-z0-9 ]/g,''));
+    return id;
+  }
+  if(tbl.closest('#projectModal'))return 'صفحة المشروع';
+  return 'جدول';
+}
+function _xlExport(btn){
+  var tbl=btn&&btn._xlTable;if(!tbl)return;
+  if(typeof XLSX==='undefined'){alert('مكتبة Excel لسه بتحمل، جرب تاني بعد ثانية');return;}
+  var cl=tbl.cloneNode(true);
+  var srcSel=tbl.querySelectorAll('select'),dstSel=cl.querySelectorAll('select');
+  dstSel.forEach(function(s,i){var src=srcSel[i]||s;var o=src.options&&src.options[src.selectedIndex];var t=o?(src.hasAttribute('data-xv')?(o.value||'–'):o.textContent):'';s.replaceWith(document.createTextNode(t));});
+  var srcIn=tbl.querySelectorAll('input'),dstIn=cl.querySelectorAll('input');
+  dstIn.forEach(function(s,i){var src=srcIn[i]||s;var t=(src.type==='checkbox'||src.type==='radio')?(src.checked?'✓':''):(src.value||'');s.replaceWith(document.createTextNode(t));});
+  cl.querySelectorAll('.filter-tr,button,svg,script,style').forEach(function(e){e.remove();});
+  var ws=XLSX.utils.table_to_sheet(cl,{raw:true});
+  var wb=XLSX.utils.book_new();
+  wb.Workbook={Views:[{RTL:true}]};
+  var nm=_xlTabLabel(tbl);
+  XLSX.utils.book_append_sheet(wb,ws,(nm||'Sheet').slice(0,31));
+  XLSX.writeFile(wb,(nm||'جدول')+' - '+_dKey(new Date())+'.xlsx');
+}
+function _xlRowsExport(name,rows){
+  if(typeof XLSX==='undefined'){alert('مكتبة Excel لسه بتحمل، جرب تاني بعد ثانية');return;}
+  if(!rows.length){alert('مفيش بيانات للتصدير');return;}
+  var ws=XLSX.utils.json_to_sheet(rows);
+  var wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};
+  XLSX.utils.book_append_sheet(wb,ws,name.slice(0,31));
+  XLSX.writeFile(wb,name+' - '+_dKey(new Date())+'.xlsx');
+}
+var _XL_CS_H={date:'التاريخ',unit:'الوحدة',unitCode:'كود الوحدة',clientName:'اسم العميل',type:'نوع الطلب',status:'الحالة',notes:'ملاحظات',note:'ملاحظات',project:'المشروع',by:'بواسطة',createdBy:'بواسطة',phone:'التليفون',doneDate:'تاريخ التنفيذ'};
+var _XL_LISTS={
+  updates:{name:'تقرير الموقف',rows:function(){
+    var out=[];
+    PROJECTS.filter(function(p){return ['جارى اعمال الهيكل','جارى تشطيب الوجهات','جارى التشطيب الداخلي'].indexOf(p.status)>=0;}).forEach(function(p){
+      var u=UPDATES.find(function(x){return x.code===p.code;})||{};
+      var base={'الكود':p.code,'العمارة':p.name,'الموقع':p.locLabel||p.loc||'','الحالة':p.status,'الإنجاز الكلي %':u.pct!=null?u.pct:(p.pct||0),'المخطط %':(typeof _plannedPct==='function'&&_plannedPct(u)!=null)?_plannedPct(u):'','النشاط الجاري':u.current_activity||'','تاريخ البدء':u.start||'','آخر تحديث':u.last_updated||''};
+      var pk=u.packages||[];
+      if(!pk.length){out.push(Object.assign({},base,{'البند':'','نسبة البند %':'','ملاحظة':''}));}
+      pk.forEach(function(k){out.push(Object.assign({},base,{'البند':k.n,'نسبة البند %':k.p||0,'ملاحظة':k.note||''}));});
+    });return out;}},
+  cs:{name:'خدمة العملاء',rows:function(){
+    var d=(typeof _CS_DATA!=='undefined'&&_CS_DATA)||{};
+    return Object.keys(d).map(function(id){var r=d[id]||{},o={};Object.keys(r).forEach(function(k){var v=r[k];if(v!=null&&typeof v!=='object')o[_XL_CS_H[k]||k]=v;});return o;});}},
+  chat:{name:'سجل التعديلات',rows:function(){
+    var c=(typeof changelog!=='undefined'&&changelog)||[];
+    return c.map(function(e){return {'التاريخ':e.date||'','الوقت':e.time||'','التعديل':e.text||'','بواسطة':e.user||e.by||''};});}}
+};
+function _xlScan(){
+  Object.keys(_XL_LISTS).forEach(function(id){
+    var tab=document.getElementById('tab-'+id);if(!tab||tab.querySelector(':scope > .xl-btn-list'))return;
+    var b=document.createElement('button');b.type='button';b.className='xl-btn xl-btn-list';b.textContent='⬇ Excel — '+_XL_LISTS[id].name;
+    b.onclick=function(){_xlRowsExport(_XL_LISTS[id].name,_XL_LISTS[id].rows());};
+    tab.insertBefore(b,tab.firstChild);
+  });
+  document.querySelectorAll('.content table, #projectModal table').forEach(function(tbl){
+    if(tbl.dataset.xl)return;
+    if(tbl.closest('.q-panel'))return;
+    if(tbl.querySelectorAll('tr').length<2)return;
+    tbl.dataset.xl='1';
+    var anchor=tbl;
+    var p=tbl.parentElement;
+    if(p&&p.children.length===1&&/overflow/.test(p.getAttribute('style')||''))anchor=p;
+    var b=document.createElement('button');
+    b.type='button';b.className='xl-btn';b.textContent='⬇ Excel';b.title='تحميل الجدول ده Excel';
+    b._xlTable=tbl;b.onclick=function(){_xlExport(b);};
+    anchor.parentNode.insertBefore(b,anchor);
+  });
+  // drop buttons whose table is gone
+  document.querySelectorAll('.xl-btn:not(.xl-btn-list)').forEach(function(b){if(!b._xlTable||!document.body.contains(b._xlTable))b.remove();});
+}
+var _xlT=null;
+function _xlSchedule(){clearTimeout(_xlT);_xlT=setTimeout(_xlScan,250);}
+(function(){
+  var css=document.createElement('style');
+  css.textContent='.xl-btn{display:inline-block;margin:4px 0 6px;background:rgba(34,197,94,.15);border:1px solid rgba(34,197,94,.35);color:var(--green,#22c55e);border-radius:6px;padding:2px 10px;font-family:Cairo,sans-serif;font-size:.72rem;font-weight:700;cursor:pointer}'
+   +'.xl-btn:hover{background:rgba(34,197,94,.28)}'
+   +'.q-panel{background:rgba(34,211,238,.06);border:1px solid rgba(34,211,238,.3);border-radius:12px;padding:12px 14px;margin-bottom:16px}'
+   +'.q-head{font-weight:800;color:var(--accent2);font-size:.85rem;margin-bottom:8px}'
+   +'.q-row{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px dashed rgba(255,255,255,.07)}'
+   +'.q-lbl{min-width:92px;font-size:.74rem;color:var(--muted);padding-top:5px;font-weight:700}'
+   +'.q-chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center;flex:1}'
+   +'.q-chip{background:rgba(255,255,255,.05);border:1px solid var(--border);color:#e2e8f0;border-radius:16px;padding:4px 10px;font-family:Cairo,sans-serif;font-size:.73rem;cursor:pointer}'
+   +'.q-chip.sm{padding:2px 8px;font-size:.68rem}'
+   +'.q-chip.on{background:var(--accent2);color:#0b1220;border-color:var(--accent2);font-weight:800}'
+   +'.q-chip.done.on{background:var(--green,#22c55e);border-color:var(--green,#22c55e)}'
+   +'.q-cur{color:var(--accent2);font-size:.8rem;margin-right:6px}'
+   +'.q-ph{display:flex;gap:3px;align-items:center;background:rgba(255,255,255,.03);border-radius:8px;padding:2px 6px;margin-left:6px}.q-ph>span{font-size:.7rem;color:var(--muted);margin-left:3px}'
+   +'.q-pks{flex:1;display:flex;flex-direction:column;gap:4px}'
+   +'.q-pk{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;background:rgba(255,255,255,.03);border-radius:8px;padding:4px 8px}'
+   +'.q-pk-n{font-size:.75rem;font-weight:600}.q-pk-b{display:flex;gap:3px;flex-wrap:wrap;align-items:center}'
+   +'.q-in,.q-pkg-sel,.q-st-sel{background:var(--bg,#0f172a);border:1px solid var(--border);color:#e2e8f0;border-radius:6px;padding:3px 6px;font-family:Cairo,sans-serif;font-size:.72rem}'
+   +'.q-st-sel{cursor:pointer;max-width:170px}.q-pkg-sel{padding:1px 3px;font-size:.68rem}'
+   +'.q-f{font-size:.7rem;color:var(--muted);display:flex;gap:4px;align-items:center}'
+   +'.q-toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#16a34a;color:#fff;padding:8px 16px;border-radius:10px;font-family:Cairo,sans-serif;font-size:.8rem;z-index:99999;opacity:0;transition:opacity .25s;pointer-events:none}'
+   +'.q-toast.show{opacity:1}';
+  document.head.appendChild(css);
+  try{new MutationObserver(_xlSchedule).observe(document.body,{childList:true,subtree:true});}catch(e){}
+  _xlSchedule();
+})();
+// ============ / ROUND 3 ============
+
 </script>
 
 <!-- DELIVERIES TAB -->
@@ -10372,7 +10635,7 @@ function startApp(){
           <option value="chairman">👑 Chairman</option>
           <option value="ceo">🏛 CEO</option>
           <option value="hcc">🏗 HCC Engineer</option>
-          <option value="admin">📊 Engineering Director</option>
+          <option value="admin">📊 Engineering Director Ahram</option>
         </select>
       </div>
       <button class="form-btn form-btn-primary" onclick="addUser()" style="margin-top:20px">إضافة ✓</button>
