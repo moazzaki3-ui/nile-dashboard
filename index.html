@@ -743,7 +743,13 @@ function _fillRoleLabelInputs(){
 }
 // ===== EXTRA (CUSTOM) ROLES — Firebase /extra_roles =====
 let _EXTRA_ROLES={}; // { id: {label, baseRole} }
+var _TO_FULL_ROLES=['editor','engineer'];var _TO_FULL=true;
+function _fullAcc(role){return _TO_FULL&&_TO_FULL_ROLES.indexOf(role)>=0;}
+function _isAdm(role){return role==='admin'||_fullAcc(role);}
+function _initToFullListener(){if(window._toFullInit)return;window._toFullInit=true;_DB.ref('/perm_flags/to_full').on('value',function(s){var v=s.val();var nv=(v!==false);if(nv!==_TO_FULL){_TO_FULL=nv;try{_TAB_PERM_CACHE=_TAB_PERM_CACHE;applyPermissions(window._CURRENT_ROLE||'viewer');if(typeof refreshAll==='function')refreshAll();}catch(e){}}else{_TO_FULL=nv;}});}
+function _setToFull(on){if(!(window._CURRENT_ROLE==='admin'))return;_TO_FULL=!!on;_DB.ref('/perm_flags/to_full').set(!!on).then(function(){_fbOk();}).catch(function(e){_fbErr('perm_flags',e);});try{addChangelog('الصلاحيات — '+(on?'فتح':'قفل')+' كل التابات والتعديلات للمكتب الفني');}catch(e){}}
 function _getBaseRole(role){
+  if(_fullAcc(role))return 'admin'; // r10: technical office acts as admin (except the admin panel)
   if(_EXTRA_ROLES[role])return _EXTRA_ROLES[role].baseRole||'viewer';
   if(role==='ceo')return 'chairman';
   if(role==='hcc')return 'engineer';
@@ -1022,7 +1028,7 @@ function _applyTabVisibility(role){
     let allowed=forced.includes(t.id)||!pr||pr[role]!==false;
     if(t.id==='portfolio')allowed=(role==='admin')||!!(pr&&pr[role]===true); // المحفظة: للمسموح لهم صراحةً فقط
     if((t.id==='actual_costs'||t.id==='proj_est'||t.id==='proj_cash')&&!forced.includes(t.id))allowed=_acAllowed(pr,role); // التكلفة الفعلية والتقديرية: الإدارة العليا افتراضياً
-    if(only)allowed=only.includes(t.id);if(role==='admin')allowed=true; // أدوار مقيّدة: تابات محددة فقط
+    if(only)allowed=only.includes(t.id);if(role==='admin'||(_fullAcc(role)&&t.id!=='admin'))allowed=true; // أدوار مقيّدة: تابات محددة فقط
     btn.style.display=allowed?'':'none';
   });
   // Always hide admin tab for non-admin roles
@@ -1066,7 +1072,7 @@ function renderTabPermissions(){
     return '<tr><td style="padding:7px 12px;font-size:.82rem"><b>'+t.label+'</b></td>'
       +'<td style="text-align:center"><span style="color:var(--green)">✓</span></td>'+cells+'</tr>';
   }).join('');
-  return '<div id="tabPermNotice" style="display:none;background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.3);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:.8rem">✅ تم حفظ إعدادات ظهور التبويبات</div>'
+  return '<div class="card" style="padding:10px 14px;margin-bottom:12px;border:1px solid '+(_TO_FULL?'var(--orange)':'var(--border)')+'"><label style="cursor:pointer;font-weight:700;font-size:.85rem"><input type="checkbox" id="toFullChk" '+(_TO_FULL?'checked':'')+' onchange="_setToFull(this.checked);setTimeout(function(){var tp=document.getElementById(\'tabPermContainer\');if(tp)tp.innerHTML=renderTabPermissions();},50)"> 🔓 فتح كل التابات والتعديلات للمكتب الفني (Technical Office Manager + Engineers) مؤقتاً</label><div style="font-size:.72rem;color:var(--muted);margin-top:4px">'+(_TO_FULL?'مفتوح دلوقتي: الدورين دول شايفين ومعدّلين في كل التابات زي الأدمن، ما عدا لوحة الإدارة. الجدول تحت مش بيتطبق عليهم لحد ما تشيل العلامة.':'مقفول: الدورين دول ماشيين بالجدول تحت.')+'</div></div><div id="tabPermNotice" style="display:none;background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.3);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:.8rem">✅ تم حفظ إعدادات ظهور التبويبات</div>'
     +'<div style="overflow-x:auto"><table class="project-table"><thead>'+thead+'</thead><tbody>'+rows+'</tbody></table></div>'
     +'<p style="font-size:.73rem;color:var(--muted);margin-top:8px">💡 المسؤول يرى دائماً جميع التبويبات — التغييرات تُطبق فور الحفظ على الجلسة الحالية</p>'
     +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">'
@@ -1215,7 +1221,7 @@ function _applySectionPerms(tabId){
       const el=document.getElementById(s.id);
       if(!el)return;
       const tp=perm[tid]&&perm[tid][s.id];
-      const allowed=role==='admin'||!tp||tp[role]!==false;
+      const allowed=_isAdm(role)||!tp||tp[role]!==false;
       el.style.display=allowed?'':'none';
     });
   });
@@ -1343,7 +1349,7 @@ function showTab(t){
   if(t==='estimated'||t==='monthly_ach')t='projects'; // r7b: these tabs were removed from the projects group
   // Permission guard: block restricted tabs even when called programmatically (e.g. KPI links)
   const _sRole=window._CURRENT_ROLE||'viewer';
-  if(_sRole!=='admin'&&!(_ROLE_FORCED_TABS[_sRole]||[]).includes(t)){ // r9: forced tabs skip the guard
+  if(_sRole!=='admin'&&!(_ROLE_FORCED_TABS[_sRole]||[]).includes(t)&&!(_fullAcc(_sRole)&&t!=='admin')){ // r9: forced tabs skip the guard
     if(t==='admin')return; // لوحة الإدارة للأدمن بس
     const _sPerm=_getTabPerm();
     const _sPr=_sPerm[t];
@@ -3293,7 +3299,7 @@ function addDelivery(){
 }
 function deleteDelivery(id){
   const role=window._CURRENT_ROLE||'viewer';
-  if(role!=='admin'&&role!=='editor'){const nb=document.getElementById('delivNotice');if(nb){nb.style.background='rgba(239,68,68,.15)';nb.style.color='var(--red)';nb.textContent='❌ ليس لديك صلاحية الحذف';nb.style.display='block';setTimeout(()=>{nb.style.background='';nb.style.color='';nb.style.display='none';},3000);}return;}
+  if(!_isAdm(role)&&role!=='editor'){const nb=document.getElementById('delivNotice');if(nb){nb.style.background='rgba(239,68,68,.15)';nb.style.color='var(--red)';nb.textContent='❌ ليس لديك صلاحية الحذف';nb.style.display='block';setTimeout(()=>{nb.style.background='';nb.style.color='';nb.style.display='none';},3000);}return;}
   _DELIVERIES=_DELIVERIES.filter(d=>d.id!==id);
   saveDeliveries();
   renderDeliveries();
@@ -3363,7 +3369,7 @@ function renderDeliveries(){
     }
     if(!filtered.length){logDiv.innerHTML='<div style="color:var(--muted);font-size:.82rem;padding:14px 0">لا توجد استلامات بالفلتر الحالي.</div>';return;}
     const role=window._CURRENT_ROLE||'viewer';
-    const canDel=(role==='admin'||role==='editor');
+    const canDel=(_isAdm(role)||role==='editor');
     const rows=filtered.map((d,i)=>'<tr>'+
       '<td style="color:var(--muted);text-align:center">'+(i+1)+'</td>'+
       '<td style="white-space:nowrap">'+d.date+'</td>'+
@@ -3451,7 +3457,7 @@ function addHqDelivery(){
 let _hqDelAsk=null;
 function deleteHqDelivery(id){
   const role=window._CURRENT_ROLE||'viewer';
-  if(role!=='admin'&&role!=='editor'){_hqMsg('❌ ليس لديك صلاحية الحذف',false);return;}
+  if(!_isAdm(role)&&role!=='editor'){_hqMsg('❌ ليس لديك صلاحية الحذف',false);return;}
   if(_hqDelAsk!==id){_hqDelAsk=id;renderHqDeliveries();return;}
   _hqDelAsk=null;
   _HQD=_HQD.filter(function(d){return d.id!==id;});
@@ -3465,7 +3471,7 @@ function renderHqDeliveries(){
   const keep={};['hqdItem','hqdMaterial','hqdQty','hqdPrice','hqdUnit','hqdSupplier','hqdInvoice','hqdNote','hqdFItem','hqdFText'].forEach(function(id){const e=document.getElementById(id);if(e)keep[id]=e.value;});
   const role=window._CURRENT_ROLE||'viewer';
   const canAdd=(role==='admin'||role==='editor'||role==='engineer'||role==='supervisor');
-  const canDel=(role==='admin'||role==='editor');
+  const canDel=(_isAdm(role)||role==='editor');
   const fItem=keep.hqdFItem||'',fText=(keep.hqdFText||'').toLowerCase().trim();
   const filtered=_HQD.filter(function(d){return (!fItem||d.item===fItem)&&(!fText||(d.material||'').toLowerCase().includes(fText)||(d.item||'').toLowerCase().includes(fText)||(d.supplier||'').toLowerCase().includes(fText));});
   const tot=function(a){return a.reduce(function(s,r){return s+(parseFloat(r.total)||0);},0);};
@@ -3693,7 +3699,7 @@ function renderEstSection(){
 }
 function renderEstList(){
   var el=document.getElementById('estList');if(!el)return;
-  var role=window._CURRENT_ROLE||'viewer';var canDel=(role==='admin'||role==='editor');
+  var role=window._CURRENT_ROLE||'viewer';var canDel=(_isAdm(role)||role==='editor');
   var L=_estList();
   if(!L.length){el.innerHTML='<div style="color:var(--muted);font-size:.82rem;padding:10px 0">لا توجد ميزانيات تقديرية بعد.</div>';return;}
   var rows=L.map(function(e){
@@ -5601,7 +5607,7 @@ function renderInvoices(){
   const role=window._CURRENT_ROLE||'viewer';const _bri=_getBaseRole(role);
   const canEdit=(_bri==='admin'||_bri==='editor'||_bri==='engineer'||_bri==='supervisor'||_bri==='foreman'||_bri==='storekeeper');
   const canDel=(_bri==='admin'||_bri==='editor');
-  const canApprove=(role==='admin');
+  const canApprove=_isAdm(role);
   const filterProj=(document.getElementById('invFilterProj')||{}).value||'';
   const filterStatus=(document.getElementById('invFilterStatus')||{}).value||'';
   const filtered=_INVOICES_DATA.filter(d=>(!filterProj||d.project===filterProj)&&(!filterStatus||d.status===filterStatus));
@@ -9967,7 +9973,7 @@ function renderNileDel(){
 }
 // ===== / NILE DELIVERIES =====
 
-function startApp(){
+function startApp(){try{_initToFullListener();}catch(e){}
   _refreshActiveLists();
   _initUsersListener();
   loadFromStorage();
@@ -10365,7 +10371,7 @@ function _acHubTile(code){
 }
 // ============ / ACTUAL PROJECT COSTS ============
 function _acAllowed(pr,role){
-  if(role==='admin')return true;
+  if(_isAdm(role))return true;
   var has=pr&&Object.keys(pr).some(function(k){return k!=='admin';});
   return has?pr[role]===true:role==='chairman';
 }
