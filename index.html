@@ -177,6 +177,7 @@ header .sub{font-size:.72rem;color:#a5b4fc;margin-top:1px}
 </style>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
 </head>
@@ -200,6 +201,11 @@ header .sub{font-size:.72rem;color:#a5b4fc;margin-top:1px}
         onkeydown="if(event.key==='Enter')doLogin()">
     </div>
     <button class="login-btn" onclick="doLogin()">دخول ✓</button>
+    <div id="loginNewPwBox" style="display:none;margin-top:10px">
+      <div class="login-field"><label>الباسورد الجديد</label><input type="password" id="loginNewPw" placeholder="8 حروف على الأقل" autocomplete="new-password"></div>
+      <div class="login-field"><label>أكّد الباسورد</label><input type="password" id="loginNewPw2" placeholder="اكتبه تاني" autocomplete="new-password" onkeydown="if(event.key==='Enter')finishMigration()"></div>
+      <button class="login-btn" onclick="finishMigration()">حفظ ودخول ✓</button>
+    </div>
     <div class="login-err" id="loginErr"></div>
   </div>
 </div>
@@ -210,6 +216,7 @@ header .sub{font-size:.72rem;color:#a5b4fc;margin-top:1px}
     <span class="badge" id="dateLabel"></span>
     <div id="headerUser">
       <span class="user-badge" id="userLabel"></span>
+      <button class="logout-btn" onclick="openMyPwd()" title="تغيير الباسورد بتاعي">🔑</button>
       <button class="logout-btn" onclick="doLogout()">↩ خروج</button>
     </div>
     <div id="onlineUsersBar" style="display:none;align-items:center;gap:6px;flex-wrap:wrap;font-size:.7rem;color:var(--muted);background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.2);border-radius:20px;padding:3px 10px;margin-top:4px"></div>
@@ -476,18 +483,6 @@ async function _hashPw(u,p){
   var d=await crypto.subtle.digest('SHA-256',b);
   return Array.from(new Uint8Array(d)).map(function(x){return x.toString(16).padStart(2,'0');}).join('');
 }
-async function changeAdminPwd(){
-  var a=document.getElementById('adminPwdNew'),b=document.getElementById('adminPwdNew2'),m=document.getElementById('adminPwdMsg');
-  if(!a||!b||!m)return;
-  var p1=a.value,p2=b.value;
-  if(p1.length<8){m.style.color='var(--red)';m.textContent='الباسورد لازم يكون 8 حروف على الأقل';return;}
-  if(p1!==p2){m.style.color='var(--red)';m.textContent='الباسوردين مش متطابقين';return;}
-  var h=await _hashPw(_AU.u,p1);if(!h){m.style.color='var(--red)';m.textContent='المتصفح مش بيدعم التشفير';return;}
-  var users=_getUsers().slice();var me=users.find(function(x){return x.username===_AU.u;});
-  if(me){me.h=h;delete me.password;me.role='admin';}else users.push({username:_AU.u,h:h,fullname:_AU.name,role:'admin'});
-  _saveUsers(users);a.value='';b.value='';
-  m.style.color='var(--green)';m.textContent='✓ تم تغيير باسورد الأدمن — الباسورد القديم مش هيشتغل تاني';
-}
 
 // ---- Tab groups: shorter, clearer navigation ----
 var _TAB_GROUPS=[
@@ -716,7 +711,6 @@ async function _checkCreds(u,p){
   if(dy){
     const ok=dy.h?dy.h===h:dy.password===p;
     if(!ok)return null;
-    if(!dy.h){const all=_fbUsersCache.slice();const me=all.find(r=>r.username===u);me.h=h;delete me.password;_saveUsers(all);} // one-time move from plain text to hash
     if(u===_AU.u)return{username:u,role:'admin',fullname:dy.fullname||_AU.name};
     return{username:dy.username,role:dy.role||'viewer',fullname:dy.fullname||dy.username};
   }
@@ -835,24 +829,213 @@ function applyPermissions(role){
 function _setSession(s){try{localStorage.setItem(_SK,JSON.stringify({...s,exp:Date.now()+86400000*7}));}catch(e){}}
 function _getSession(){try{const s=JSON.parse(localStorage.getItem(_SK)||'null');if(s&&_REMOVED_USERS.includes(s.username)){localStorage.removeItem(_SK);return null;}if(s&&s.exp>Date.now())return s;}catch(e){}return null;}
 function _clearSession(){try{localStorage.removeItem(_SK);}catch(e){}}
+
+// ===== Firebase Auth sign-in (v3) =====
+// Each person signs in with a real Firebase account. The database rules then let in only
+// accounts that the admin approved (auth_accounts), so the public page code can't read or change data.
+var _AUTH_MAIL_DOMAIN='my-app-moazzaki.firebaseapp.com';
+var _ADMIN_EMAIL='moaz@'+_AUTH_MAIL_DOMAIN;
+var _FBA=(typeof firebase!=='undefined'&&typeof firebase.auth==='function')?firebase.auth():null;
+var _PENDING_MIG=null;
+function _uEmail(u){
+  var s=String(u||'').trim().toLowerCase();
+  if(/^[a-z0-9._-]+$/.test(s))return s+'@'+_AUTH_MAIL_DOMAIN;
+  var hex=Array.from(new TextEncoder().encode(s)).map(function(b){return b.toString(16).padStart(2,'0');}).join('');
+  return 'x-'+hex+'@'+_AUTH_MAIL_DOMAIN;
+}
+function _uFromEmail(e){
+  var l=String(e||'').split('@')[0];
+  if(/^x-[0-9a-f]+$/.test(l)){try{var b=new Uint8Array(l.slice(2).match(/../g).map(function(h){return parseInt(h,16);}));return new TextDecoder().decode(b);}catch(x){}}
+  return l;
+}
+async function _loadUsersOnce(){
+  try{var s=await _DB.ref('users').once('value');var v=s.val();_fbUsersCache=v?Object.values(v):[];try{localStorage.setItem(_UK,JSON.stringify(_fbUsersCache));}catch(e){}}
+  catch(e){if(!_fbUsersCache.length){try{_fbUsersCache=JSON.parse(localStorage.getItem(_UK)||'[]');}catch(x){}}}
+}
+function _sessFor(u){
+  var lu=String(u||'').toLowerCase();
+  var dy=_fbUsersCache.find(function(r){return String(r.username||'').toLowerCase()===lu;});
+  if(lu===_AU.u)return{username:_AU.u,role:'admin',fullname:(dy&&dy.fullname)||_AU.name};
+  if(dy)return{username:dy.username,role:dy.role||'viewer',fullname:dy.fullname||dy.username};
+  var st=_STATIC_USERS.find(function(r){return r.username.toLowerCase()===lu;});
+  if(st)return{username:st.username,role:st.role||'viewer',fullname:st.fullname||st.username};
+  return{username:u,role:'viewer',fullname:u};
+}
+// Is this account approved? Before the rules are locked, an account approves itself on first sign-in.
+async function _ensureAccess(user,u){
+  if(user.email===_ADMIN_EMAIL){
+    try{await _DB.ref('auth_accounts/'+user.uid).update({username:_AU.u,at:new Date().toISOString()});}catch(e){}
+    return true;
+  }
+  try{
+    var s=await _DB.ref('auth_accounts/'+user.uid).once('value');
+    if(s.exists())return true;
+    await _DB.ref('auth_accounts/'+user.uid).set({username:u,at:new Date().toISOString()});
+    return true;
+  }catch(e){}
+  try{await _DB.ref('auth_requests/'+user.uid).set({username:u,at:new Date().toISOString()});}catch(e){}
+  return false;
+}
+function _loginMsg(t,ok){var el=document.getElementById('loginErr');if(el){el.style.color=ok?'var(--green)':'';el.textContent=t;}}
+async function _afterAuth(user,u){
+  var ok=await _ensureAccess(user,u);
+  if(!ok){
+    try{await _FBA.signOut();}catch(e){}
+    _loginMsg('⏳ حسابك اتعمل ومستني موافقة الأدمن. ادخل تاني بعد ما يوافق.',true);
+    return;
+  }
+  await _loadUsersOnce();
+  var sess=_sessFor(u);
+  _loginMsg('');_setSession(sess);applySession(sess);
+}
+function _askNewPw(state){
+  _PENDING_MIG=state;
+  document.getElementById('loginNewPwBox').style.display='block';
+  _loginMsg('باسوردك الحالي ضعيف. اختار باسورد جديد 8 حروف على الأقل عشان تكمّل.',true);
+}
 async function doLogin(){
   const u=document.getElementById('loginUser').value.trim();
   const p=document.getElementById('loginPass').value;
-  const err=document.getElementById('loginErr');
-  if(!u||!p){err.textContent='يرجى إدخال اسم المستخدم وكلمة المرور';return;}
-  const sess=await _checkCreds(u,p);
-  if(!sess){err.textContent='اسم المستخدم أو كلمة المرور غير صحيحة ❌';document.getElementById('loginPass').value='';return;}
-  err.textContent='';_setSession(sess);applySession(sess);
+  if(!u||!p){_loginMsg('يرجى إدخال اسم المستخدم وكلمة المرور');return;}
+  if(!_FBA){_loginMsg('تعذّر تحميل نظام الدخول، اعمل تحديث للصفحة');return;}
+  _loginMsg('⏳ جاري الدخول...',true);
+  try{
+    const cred=await _FBA.signInWithEmailAndPassword(_uEmail(u),p);
+    if(p.length<8)return _askNewPw({mode:'update',user:cred.user,u:u});
+    return _afterAuth(cred.user,u);
+  }catch(e){
+    const c=(e&&e.code)||'';
+    if(c==='auth/too-many-requests'){_loginMsg('محاولات كتير غلط، استنى شوية وجرّب تاني');return;}
+    if(c==='auth/network-request-failed'){_loginMsg('مفيش اتصال بالإنترنت');return;}
+    if(c==='auth/operation-not-allowed'){_loginMsg('الدخول بالإيميل والباسورد مش مفعّل في Firebase لسه');return;}
+  }
+  // No Firebase account yet: one-time move from the old sign-in
+  await _loadUsersOnce();
+  const legacy=await _checkCreds(u,p);
+  if(!legacy){_loginMsg('اسم المستخدم أو كلمة المرور غير صحيحة ❌');document.getElementById('loginPass').value='';return;}
+  return _createOwnAccount(u,p);
+}
+async function finishMigration(){
+  const st=_PENDING_MIG;if(!st)return;
+  const a=document.getElementById('loginNewPw').value,b=document.getElementById('loginNewPw2').value;
+  if(a.length<8){_loginMsg('الباسورد لازم يكون 8 حروف على الأقل');return;}
+  if(a!==b){_loginMsg('الباسوردين مش متطابقين');return;}
+  _PENDING_MIG=null;
+  document.getElementById('loginNewPwBox').style.display='none';
+  document.getElementById('loginNewPw').value='';document.getElementById('loginNewPw2').value='';
+  document.getElementById('loginPass').value='';
+  if(st.mode==='create')return _createOwnAccount(st.u,a);
+  try{await st.user.updatePassword(a);}catch(e){_loginMsg('تغيير الباسورد ماتمّش، جرّب تدخل تاني');try{await _FBA.signOut();}catch(x){}return;}
+  return _afterAuth(st.user,st.u);
+}
+async function _createOwnAccount(u,p){
+  try{
+    const cred=await _FBA.createUserWithEmailAndPassword(_uEmail(u),p);
+    // The old password fields are no longer needed (works only until the rules are locked)
+    try{await _DB.ref('users/u_'+u).once('value').then(function(s){if(s.exists())return _DB.ref('users/u_'+u).update({h:null,password:null});});}catch(e){}
+    if(p.length<8)return _askNewPw({mode:'update',user:cred.user,u:u});
+    return _afterAuth(cred.user,u);
+  }catch(e){
+    const c=(e&&e.code)||'';
+    if(c==='auth/email-already-in-use'){_loginMsg('اسم المستخدم أو كلمة المرور غير صحيحة ❌');return;}
+    if(c==='auth/weak-password')return _askNewPw({mode:'create',u:u});
+    if(c==='auth/operation-not-allowed'){_loginMsg('الدخول بالإيميل والباسورد مش مفعّل في Firebase لسه');return;}
+    _loginMsg('حصلت مشكلة في إنشاء الحساب، جرّب تاني');
+  }
 }
 function doLogout(){
   _clearSession();
-  document.getElementById('loginOverlay').style.display='flex';
-  document.getElementById('loginUser').value='';
-  document.getElementById('loginPass').value='';
-  document.getElementById('loginErr').textContent='';
-  document.getElementById('headerUser').style.display='none';
-  document.getElementById('adminTab').style.display='none';
+  var done=function(){location.reload();};
+  if(_FBA)_FBA.signOut().then(done,done);else done();
 }
+// Change your own password (any user)
+async function _changeMyPwd(p1,p2,m){
+  if(!_FBA||!_FBA.currentUser){m.style.color='var(--red)';m.textContent='لازم تكون داخل بحساب';return false;}
+  if(p1.length<8){m.style.color='var(--red)';m.textContent='الباسورد لازم يكون 8 حروف على الأقل';return false;}
+  if(p1!==p2){m.style.color='var(--red)';m.textContent='الباسوردين مش متطابقين';return false;}
+  try{await _FBA.currentUser.updatePassword(p1);}
+  catch(e){m.style.color='var(--red)';m.textContent=(e&&e.code)==='auth/requires-recent-login'?'اخرج وادخل تاني، وبعدها غيّر الباسورد على طول':'التغيير ماتمّش، جرّب تاني';return false;}
+  m.style.color='var(--green)';m.textContent='✓ الباسورد اتغيّر';return true;
+}
+async function changeAdminPwd(){
+  var a=document.getElementById('adminPwdNew'),b=document.getElementById('adminPwdNew2'),m=document.getElementById('adminPwdMsg');
+  if(!a||!b||!m)return;
+  if(await _changeMyPwd(a.value,b.value,m)){a.value='';b.value='';}
+}
+function openMyPwd(){
+  var old=document.getElementById('myPwdModal');if(old){old.remove();return;}
+  var d=document.createElement('div');d.id='myPwdModal';
+  d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center';
+  var st='display:block;width:100%;margin:6px 0;background:var(--card);border:1px solid var(--border);color:#e2e8f0;border-radius:8px;padding:8px 10px;font-family:Cairo';
+  d.innerHTML='<div style="background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px;width:300px">'
+    +'<h3 style="margin:0 0 8px;font-size:.95rem">🔑 تغيير الباسورد بتاعي</h3>'
+    +'<input type="password" id="myPwd1" placeholder="الباسورد الجديد (8 حروف على الأقل)" autocomplete="new-password" style="'+st+'">'
+    +'<input type="password" id="myPwd2" placeholder="أكّد الباسورد" autocomplete="new-password" style="'+st+'">'
+    +'<div id="myPwdMsg" style="font-size:.78rem;min-height:18px"></div>'
+    +'<div style="display:flex;gap:8px;margin-top:8px"><button class="form-btn form-btn-primary" id="myPwdSave">حفظ</button><button class="form-btn" onclick="openMyPwd()">إلغاء</button></div></div>';
+  document.body.appendChild(d);
+  document.getElementById('myPwdSave').onclick=async function(){
+    var ok=await _changeMyPwd(document.getElementById('myPwd1').value,document.getElementById('myPwd2').value,document.getElementById('myPwdMsg'));
+    if(ok)setTimeout(function(){var x=document.getElementById('myPwdModal');if(x)x.remove();},1200);
+  };
+}
+// Admin: make a sign-in account for someone without signing the admin out
+async function _adminCreateAccount(u,p){
+  var app=firebase.apps.find(function(a){return a.name==='nile-admin-helper';})||firebase.initializeApp(firebase.app().options,'nile-admin-helper');
+  var aa=app.auth();
+  try{
+    var cred=await aa.createUserWithEmailAndPassword(_uEmail(u),p);
+    await _DB.ref('auth_accounts/'+cred.user.uid).set({username:u,at:new Date().toISOString()});
+    try{await aa.signOut();}catch(e){}
+    return{ok:true};
+  }catch(e){
+    try{await aa.signOut();}catch(x){}
+    return{ok:false,code:(e&&e.code)||''};
+  }
+}
+function _acctErrMsg(c){
+  if(c==='auth/email-already-in-use')return 'له حساب دخول بالفعل. لو نسي الباسورد: امسح حسابه من Firebase Console ← Authentication وبعدها حطّله باسورد جديد من هنا.';
+  if(c==='auth/weak-password')return 'الباسورد ضعيف';
+  return 'ماقدرتش أعمل الحساب ('+c+')';
+}
+// Admin panel: sign-in accounts and waiting requests
+var _AUTH_ACC={},_AUTH_REQ={},_AUTH_LIST_INIT=false;
+function _initAuthAdminLists(){
+  if(_AUTH_LIST_INIT)return;_AUTH_LIST_INIT=true;
+  _DB.ref('auth_accounts').on('value',function(s){_AUTH_ACC=s.val()||{};_renderAuthAdmin();},function(){});
+  _DB.ref('auth_requests').on('value',function(s){_AUTH_REQ=s.val()||{};_renderAuthAdmin();},function(){});
+}
+function _hasAccount(u){var lu=String(u||'').toLowerCase();return Object.values(_AUTH_ACC).some(function(a){return a&&String(a.username||'').toLowerCase()===lu;});}
+function _renderAuthAdmin(){
+  var el=document.getElementById('authAdminWrap');if(!el)return;
+  var all=[..._fbUsersCache.map(function(u){return u.username;}),..._STATIC_USERS.map(function(u){return u.username;}),_AU.u];
+  all=all.filter(function(v,i){return v&&all.indexOf(v)===i&&!(typeof _REMOVED_USERS!=='undefined'&&_REMOVED_USERS.includes(v));});
+  var left=all.filter(function(u){return !_hasAccount(u);});
+  var req=Object.keys(_AUTH_REQ);
+  var h='<div style="font-size:.8rem;margin-bottom:6px">'+(left.length?('⏳ لسه مادخلوش بالنظام الجديد ('+left.length+'): '+left.map(_hubEsc).join('، ')):'✓ كل المستخدمين عندهم حساب دخول. تقدر تقفل قواعد Firebase دلوقتي.')+'</div>';
+  if(req.length){
+    h+='<div style="font-size:.8rem;font-weight:700;margin:8px 0 4px">طلبات مستنية موافقتك</div>';
+    req.forEach(function(uid){var r=_AUTH_REQ[uid]||{};
+      h+='<div style="display:flex;gap:8px;align-items:center;font-size:.78rem;margin:4px 0"><b>'+_hubEsc(r.username||'?')+'</b><span style="color:var(--muted)">'+_hubEsc((r.at||'').slice(0,16).replace('T',' '))+'</span>'
+        +'<button class="del-btn kb" onclick="approveAuthReq(\''+_hubEsc(uid)+'\')">✓ موافقة</button><button class="del-btn" onclick="rejectAuthReq(\''+_hubEsc(uid)+'\')">✕ رفض</button></div>';
+    });
+    h+='<div style="font-size:.7rem;color:var(--muted)">وافق بس على الناس اللي انت متأكد إنهم هما اللي عملوا الطلب.</div>';
+  }
+  var stale=_fbUsersCache.filter(function(u){return (u.h||u.password)&&_hasAccount(u.username);}).length;
+  if(stale)h+='<button class="del-btn" style="margin-top:8px" onclick="clearOldPwds()">🧹 مسح الباسوردات القديمة من قاعدة البيانات ('+stale+')</button>';
+  el.innerHTML=h;
+}
+function approveAuthReq(uid){
+  var r=_AUTH_REQ[uid];if(!r)return;
+  _DB.ref('auth_accounts/'+uid).set({username:r.username,at:new Date().toISOString()}).then(function(){return _DB.ref('auth_requests/'+uid).remove();}).then(function(){_fbOk();}).catch(function(e){_fbErr('auth_accounts',e);});
+}
+function rejectAuthReq(uid){_DB.ref('auth_requests/'+uid).remove().catch(function(e){_fbErr('auth_requests',e);});}
+function clearOldPwds(){
+  var users=_getUsers().map(function(u){if(_hasAccount(u.username)){var c=Object.assign({},u);delete c.h;delete c.password;return c;}return u;});
+  _saveUsers(users);
+}
+// ===== / Firebase Auth sign-in =====
+
 function applySession(sess){
   window._CURRENT_ROLE=sess.role||'viewer';
   window._CURRENT_SESSION=sess;
@@ -876,8 +1059,11 @@ async function addUser(){
   const users=_getUsers();
   if(users.find(x=>x.username===u)||_STATIC_USERS.find(x=>x.username===u)){msg.style.color='var(--red)';msg.textContent='اسم المستخدم موجود بالفعل';return;}
   const role=(document.getElementById('newRole')||{value:'viewer'}).value||'viewer';
-  const _h=await _hashPw(u,p);if(!_h){msg.style.color='var(--red)';msg.textContent='المتصفح مش بيدعم التشفير';return;}
-  users.push({username:u,h:_h,fullname:fn||u,role:role,createdAt:new Date().toLocaleDateString('ar-EG')});
+  if(p.length<8){msg.style.color='var(--red)';msg.textContent='الباسورد لازم يكون 8 حروف على الأقل';return;}
+  msg.style.color='var(--muted)';msg.textContent='⏳ جاري إنشاء الحساب...';
+  const _acc=await _adminCreateAccount(u,p);
+  if(!_acc.ok){msg.style.color='var(--red)';msg.textContent=_acctErrMsg(_acc.code);return;}
+  users.push({username:u,fullname:fn||u,role:role,createdAt:new Date().toLocaleDateString('ar-EG')});
   _saveUsers(users);
   document.getElementById('newUsername').value='';
   document.getElementById('newPassword').value='';
@@ -888,6 +1074,7 @@ async function addUser(){
   renderAdminPanel();
 }
 function removeUser(uname){
+  Object.keys(_AUTH_ACC||{}).forEach(function(uid){var a=_AUTH_ACC[uid];if(a&&String(a.username||'').toLowerCase()===String(uname).toLowerCase())_DB.ref('auth_accounts/'+uid).remove().catch(function(e){_fbErr('auth_accounts',e);});});
   _saveUsers(_getUsers().filter(x=>x.username!==uname));
   renderAdminPanel();
 }
@@ -902,11 +1089,10 @@ function changeUserPwd(uname){
 async function applyPwd(uname){
   const inp=document.getElementById('pwdinp-'+uname);
   if(!inp||!inp.value.trim())return;
-  const h=await _hashPw(uname,inp.value.trim());if(!h)return;
-  let users=_getUsers().slice();let u=users.find(x=>x.username===uname);
-  if(!u){const st=_STATIC_USERS.find(x=>x.username===uname);if(!st)return;u={username:st.username,fullname:st.fullname,role:st.role};users.push(u);}
-  u.h=h;delete u.password;_saveUsers(users);
-  renderAdminPanel();
+  const p=inp.value.trim();const cell=document.getElementById('pwd-cell-'+uname);
+  if(p.length<8){inp.value='';inp.placeholder='8 حروف على الأقل';return;}
+  const r=await _adminCreateAccount(uname,p);
+  if(cell)cell.innerHTML='<span style="font-size:.72rem;color:'+(r.ok?'var(--green)':'var(--red)')+'">'+(r.ok?'✓ اتعمل له حساب بالباسورد ده':_hubEsc(_acctErrMsg(r.code)))+'</span>';
 }
 function changeUserRole(uname,nr){
   if(!nr)return;
@@ -949,6 +1135,7 @@ function renderAdminPanel(){
     html+='</tbody></table>';
   }
   wrap.innerHTML=html;
+  try{_initAuthAdminLists();_renderAuthAdmin();}catch(e){}
   const tp=document.getElementById('tabPermContainer');
   if(tp&&typeof renderTabPermissions==='function')tp.innerHTML=renderTabPermissions();
   const sp=document.getElementById('sectionPermContainer');
@@ -9973,7 +10160,7 @@ function renderNileDel(){
 }
 // ===== / NILE DELIVERIES =====
 
-function startApp(){try{_initToFullListener();}catch(e){}
+function startApp(){try{_initToFullListener();}catch(e){}try{_initProgLog();}catch(e){}
   _refreshActiveLists();
   _initUsersListener();
   loadFromStorage();
@@ -10008,10 +10195,15 @@ function startApp(){try{_initToFullListener();}catch(e){}
 }
 // Session check on load — init users listener early so Firebase users load before login attempt
 (function(){
-  _initUsersListener();
-  const sess=_getSession();
-  if(sess){applySession(sess);}
-  else{document.getElementById('loginOverlay').style.display='flex';}
+  if(!_FBA){document.getElementById('loginOverlay').style.display='flex';_loginMsg('تعذّر تحميل نظام الدخول، اعمل تحديث للصفحة');return;}
+  var first=true;
+  _FBA.onAuthStateChanged(function(user){
+    if(!first)return;first=false;
+    if(!user){_clearSession();document.getElementById('loginOverlay').style.display='flex';return;}
+    var sess=_getSession();
+    var u=(sess&&_uEmail(sess.username)===user.email)?sess.username:_uFromEmail(user.email);
+    _afterAuth(user,u).then(function(){if(!window._CURRENT_SESSION)document.getElementById('loginOverlay').style.display='flex';});
+  });
 })();
 
 
@@ -11155,11 +11347,11 @@ function _logPct(code,oldP,newP){
 }
 function _monthGain(code,mk){var e=_PROG_LOG[code]&&_PROG_LOG[code][mk];if(!e)return null;return {from:+e.from||0,to:+e.to||0,d:(+e.to||0)-(+e.from||0)};}
 function _monthGainHtml(g){if(!g)return '<span style="color:var(--muted)">—</span>';var c=g.d>0?'var(--green)':g.d<0?'var(--red)':'var(--muted)';return '<b style="color:'+c+'">'+(g.d>0?'+':'')+g.d+'%</b><div style="font-size:.64rem;color:var(--muted)">من '+g.from+'% لـ '+g.to+'%</div>';}
-(function(){
-  try{_PROG_LOG=JSON.parse(localStorage.getItem('nile_progress_log')||'{}')||{};}catch(e){_PROG_LOG={};}
+try{_PROG_LOG=JSON.parse(localStorage.getItem('nile_progress_log')||'{}')||{};}catch(e){_PROG_LOG={};}
+function _initProgLog(){if(window._progLogInit)return;window._progLogInit=true;
   try{_DB.ref('/progress_log').on('value',function(snap){_PROG_LOG=snap.val()||{};try{localStorage.setItem('nile_progress_log',JSON.stringify(_PROG_LOG));}catch(e){}
     var t=document.getElementById('tab-monthly_ach');if(t&&!t.classList.contains('hidden'))try{renderMonthlyAch();}catch(e){}},function(err){_fbErr('progress_log',err);});}catch(e){}
-})();
+}
 function _renderUpdKpis(execProjects,updMap){
   var box=document.getElementById('updKpis');if(!box)return;
   var cnt=document.getElementById('updCount');if(cnt)cnt.textContent=execProjects.length;
@@ -11351,7 +11543,8 @@ function _renderUpdKpis(execProjects,updMap){
 
 <!-- ADMIN PANEL TAB -->
 <div id="tab-admin" class="content hidden">
-  <div class="form-section" style="margin-bottom:14px"><h3>🔐 تغيير باسورد الأدمن</h3><div class="form-row"><input type="password" id="adminPwdNew" placeholder="الباسورد الجديد (8 حروف على الأقل)" autocomplete="new-password" style="background:var(--card);border:1px solid var(--border);color:#e2e8f0;border-radius:8px;padding:8px 10px;font-family:Cairo"><input type="password" id="adminPwdNew2" placeholder="أكّد الباسورد" autocomplete="new-password" style="background:var(--card);border:1px solid var(--border);color:#e2e8f0;border-radius:8px;padding:8px 10px;font-family:Cairo"><button class="form-btn form-btn-primary" onclick="changeAdminPwd()">حفظ</button></div><div id="adminPwdMsg" style="font-size:.78rem;margin-top:6px"></div></div>
+  <div class="form-section" style="margin-bottom:14px"><h3>🔐 تغيير باسورد الأدمن</h3><div style="font-size:.72rem;color:var(--muted);margin-bottom:6px">أي حد تاني يغيّر الباسورد بتاعه من زرار 🔑 جنب خروج.</div><div class="form-row"><input type="password" id="adminPwdNew" placeholder="الباسورد الجديد (8 حروف على الأقل)" autocomplete="new-password" style="background:var(--card);border:1px solid var(--border);color:#e2e8f0;border-radius:8px;padding:8px 10px;font-family:Cairo"><input type="password" id="adminPwdNew2" placeholder="أكّد الباسورد" autocomplete="new-password" style="background:var(--card);border:1px solid var(--border);color:#e2e8f0;border-radius:8px;padding:8px 10px;font-family:Cairo"><button class="form-btn form-btn-primary" onclick="changeAdminPwd()">حفظ</button></div><div id="adminPwdMsg" style="font-size:.78rem;margin-top:6px"></div></div>
+  <div class="form-section" style="margin-bottom:14px"><h3>👥 حسابات الدخول</h3><div id="authAdminWrap" style="font-size:.8rem;color:var(--muted)">جاري التحميل...</div></div>
   <div class="section-title">⚙️ إدارة المستخدمين</div>
   <div class="admin-section">
     <h3>➕ إضافة مستخدم جديد</h3>
