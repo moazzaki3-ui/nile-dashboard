@@ -5916,10 +5916,10 @@ function _mxReview(certs,fname){
   var inFile={};
   _MX_PENDING={fname:fname,certs:certs.map(function(c,i){
     var amt=c.gross?c.gross.cur:c.lineSum;var g=_mxGuess(c);
-    var dup=!!(c.docNo&&(seen[c.docNo]||inFile[c.docNo]));if(c.docNo)inFile[c.docNo]=1;
+    var dupF=!!(c.docNo&&inFile[c.docNo]);var old=!!(c.docNo&&seen[c.docNo]&&!dupF);var dup=dupF||old;if(c.docNo)inFile[c.docNo]=1;
     var ok=!!c.gross&&Math.abs(c.lineSum-c.gross.cur)<1;
     return {i:i,c:c,amount:amt,net:c.net?c.net.cur:null,retention:c.gross&&c.net?Math.round((c.gross.cur-c.net.cur)*100)/100:null,
-      project:_mxProj(c),item:g.item,how:g.how,auto:g.item,dup:dup,ok:ok,on:!dup&&amt!==0,ctrAuto:_mxDecName(c.ctr),ctr:(_MX_CTRMAP[_mxCtrKey(_mxDecName(c.ctr))]||_mxDecName(c.ctr))};})};
+      project:_mxProj(c),item:g.item,how:g.how,auto:g.item,dup:dup,dupF:dupF,old:old,ok:ok,on:!dup&&amt!==0,ctrAuto:_mxDecName(c.ctr),ctr:(_MX_CTRMAP[_mxCtrKey(_mxDecName(c.ctr))]||_mxDecName(c.ctr))};})};
   _mxDraw();
 }
 function _mxItemOpts(sel){var o='<option value="">— اختار البند —</option><option value="*"'+(sel==='*'?' selected':'')+'>بياض (يتقسم داخلي/خارجي/منور وسلم من السطور)</option>';
@@ -5929,15 +5929,17 @@ function _mxProjOpts(sel){var ps=PROJECTS.slice().sort(function(a,b){return Stri
   var o='<option value="">— اختار المشروع —</option>';ps.forEach(function(p){o+='<option value="'+_hubEsc(p.code)+'"'+(sel===p.code?' selected':'')+'>'+_hubEsc(p.name)+' ('+_hubEsc(p.code)+')</option>';});return o;}
 function _mxFmt(v){return v==null?'—':(Math.round(v*100)/100).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2});}
 function _mxSet(i,k,v){var r=_MX_PENDING&&_MX_PENDING.certs[i];if(!r)return;if(k==='on')r.on=!!v;else r[k]=v;_mxDraw(true);}
+function _mxSetReplace(v){var P=_MX_PENDING;if(!P)return;P.replace=!!v;P.certs.forEach(function(r){if(r.old)r.on=P.replace&&r.amount!==0;});_mxDraw(true);}
 function _mxClose(){_MX_PENDING=null;var m=document.getElementById('mxModal');if(m)m.remove();}
 function _mxDraw(keep){
   var P=_MX_PENDING;if(!P)return;var m=document.getElementById('mxModal');var st=m?m.querySelector('.mx-scroll'):null;var sy=st?st.scrollTop:0;
-  var on=P.certs.filter(function(r){return r.on;});var miss=on.filter(function(r){return !r.project||!r.item;}).length;
+  var on=P.certs.filter(function(r){return r.on;});var nOld=P.certs.filter(function(r){return r.old;}).length;var miss=on.filter(function(r){return !r.project||!r.item;}).length;
   var tg=0,tn=0;on.forEach(function(r){tg+=r.amount||0;tn+=r.net||0;});
   var rows=P.certs.map(function(r){var c=r.c;
     var sp=r.item?_mxSplit(c,r.item,r.amount):[];
     var spTxt=r.item==='*'?sp.map(function(s){return _hubEsc(s.item)+': '+_mxFmt(s.amount);}).join('<br>'):'';
-    var flags=[];if(r.dup)flags.push('<span style="color:var(--yellow)">متسجّل قبل كده</span>');
+    var flags=[];if(r.dupF)flags.push('<span style="color:var(--yellow)">متكرر في نفس الملف</span>');
+    else if(r.old)flags.push(P.replace&&r.on?'<span style="color:var(--accent2)">♻️ هيتبدل القديم</span>':'<span style="color:var(--yellow)">متسجّل قبل كده</span>');
     if(!r.ok)flags.push('<span style="color:var(--red)" title="مجموع السطور مش مساوي لإجمالي الأعمال الحالية">⚠ مجموع السطور '+_mxFmt(c.lineSum)+'</span>');
     if(r.how==='text')flags.push('<span style="color:var(--muted)">البند من كلام السطور</span>');
     if(r.how==='map')flags.push('<span style="color:var(--muted)">البند زي آخر مرة</span>');
@@ -5955,6 +5957,7 @@ function _mxDraw(keep){
     +'<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:.8rem;margin-bottom:8px"><span>هيتسجل: <b>'+on.length+'</b> مستخلص</span><span>قبل الخصم: <b style="color:var(--accent2)">'+_mxFmt(tg)+'</b> جم</span><span>الصافي: <b>'+_mxFmt(tn)+'</b> جم</span>'
     +'<label style="display:inline-flex;gap:6px;align-items:center">تاريخ الصرف <input type="date" id="mxPayDate" value="'+_hubEsc(P.payDate||'')+'" onchange="_MX_PENDING.payDate=this.value" style="font-size:.75rem"></label>'
     +(miss?'<span style="color:var(--red)">⚠ '+miss+' مستخلص ناقصه مشروع أو بند</span>':'')+'</div>'
+    +(nOld?'<label style="display:flex;gap:8px;align-items:flex-start;font-size:.78rem;margin-bottom:8px;padding:8px;border:1px solid var(--border);border-radius:8px;cursor:pointer"><input type="checkbox"'+(P.replace?' checked':'')+' onchange="_mxSetReplace(this.checked)" style="margin-top:3px"><span>♻️ <b>استبدل '+nOld+' مستخلص متسجّلين قبل كده</b> بنفس رقم المستند: القديم يتشال ويتسجل الجديد معتمد باسم المقاول، من غير ما يتحسب مرتين.</span></label>':'')
     +'<div class="mx-scroll" style="overflow:auto;flex:1"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr><th></th><th>رقم المستند</th><th>المشروع</th><th>المقاول / كود العقد</th><th>البند</th><th>قبل الخصم</th><th>التأمين</th><th>ملاحظات</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
     +'<div style="display:flex;gap:8px;margin-top:12px"><button class="form-btn form-btn-green" onclick="_mxSave()"'+(on.length&&!miss?'':' disabled')+'>✅ سجّل '+on.length+' مستخلص</button><button class="form-btn" onclick="_mxClose()" style="background:var(--card);color:var(--text);border:1px solid var(--border)">إلغاء</button></div></div>';
   if(!m){m=document.createElement('div');m.id='mxModal';m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';document.body.appendChild(m);}
@@ -5963,6 +5966,10 @@ function _mxDraw(keep){
 function _mxSave(){
   var P=_MX_PENDING;if(!P)return;var on=P.certs.filter(function(r){return r.on;});
   if(!on.length||on.some(function(r){return !r.project||!r.item;}))return;
+  var rm={};if(P.replace)on.forEach(function(r){if(r.old&&r.c.docNo)rm[r.c.docNo]=1;});
+  var removed=[],nRep=Object.keys(rm).length;
+  if(nRep){_INVOICES_DATA=_INVOICES_DATA.filter(function(d){if(d.docNo&&rm[d.docNo]){removed.push(d);return false;}return true;});
+    try{localStorage.setItem('invoices_replaced_backup',JSON.stringify({at:new Date().toISOString(),file:P.fname,rows:removed}));}catch(e){}}
   var seen={};_INVOICES_DATA.forEach(function(d){if(d.docNo)seen[d.docNo]=1;});
   var sess=window._CURRENT_SESSION||{};var who=sess.name||sess.username||'PDF';var base=Date.now();var n=0,nc=0,maps={},ctrs={};
   on.forEach(function(r){var c=r.c;if(c.docNo&&seen[c.docNo])return;if(c.docNo)seen[c.docNo]=1;nc++;
@@ -5980,8 +5987,8 @@ function _mxSave(){
   _saveInvoicesData();
   Object.keys(maps).forEach(function(k){_MX_CODEMAP[k]=maps[k];_DB.ref('invoices_codemap/'+k).set(maps[k]).catch(function(e){_fbErr('invoices_codemap',e);});});
   Object.keys(ctrs).forEach(function(k){_MX_CTRMAP[k]=ctrs[k];_DB.ref('invoices_contractors/'+k).set(ctrs[k]).catch(function(e){_fbErr('invoices_contractors',e);});});
-  try{addChangelog('المستخلصات — رفع '+nc+' مستخلص من PDF ('+P.fname+')');}catch(e){}
-  _mxClose();renderInvoices();_mxNotice(true,'✅ اتسجّل '+nc+' مستخلص ('+n+' سطر على البنود) — معتمد');
+  try{addChangelog('المستخلصات — رفع '+nc+' مستخلص من PDF ('+P.fname+')'+(nRep?' واستبدال '+nRep+' قديم ('+removed.length+' سطر اتشال)':''));}catch(e){}
+  _mxClose();renderInvoices();_mxNotice(true,'✅ اتسجّل '+nc+' مستخلص ('+n+' سطر على البنود) — معتمد'+(nRep?'، واتبدّل '+nRep+' مستخلص قديم':''));
 }
 // جدول التكلفة الفعلية لكل بند من المستخلصات (من غير المرفوض)
 function _mxItemCostHtml(){
