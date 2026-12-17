@@ -6091,6 +6091,31 @@ function _mxWipeUndo(){if(window._CURRENT_ROLE!=='admin')return;
     _INVOICES_DATA=_INVOICES_DATA.concat(back).sort(function(a,b){return b.id-a.id;});_saveInvoicesData();
     try{addChangelog('المستخلصات — رجوع '+back.length+' سطر من آخر مسح');}catch(e){}renderInvoices();_mxNotice(true,'✅ رجع '+back.length+' سطر');
   });}
+// r13g: سجل المستخلصات متجمّع بالقطعة (صف لكل مشروع يفتح على سطوره)
+window._MX_OPEN=window._MX_OPEN||{};
+function _mxOpen(c){return !!(window._MX_OPEN[c]||window._MX_OPEN.__all);}
+function _mxToggleProj(c){var o=window._MX_OPEN;if(o.__all){o.__all=false;PROJECTS.forEach(function(p){o[p.code]=true;});}o[c]=!o[c];renderInvoices();}
+function _mxToggleAll(on){window._MX_OPEN={__all:!!on};renderInvoices();}
+function _mxGroupRows(grp,cols){
+  var keys=Object.keys(grp).sort(function(a,b){return String(_mxProjName(a)||a).localeCompare(String(_mxProjName(b)||b),'en',{numeric:true});});
+  return keys.map(function(k,gi){var L=grp[k];var tot=0,appr=0,docs={},items={},ctrs={},st={},last='';
+    L.forEach(function(x){var d=x.d;var t=(d.total!=null?+d.total:((d.unitPrice||0)*(d.execQty||0)*((d.execPct||0)/100)))||0;tot+=t;if(d.status==='معتمد')appr+=t;
+      docs[d.docNo||('id'+d.id)]=1;items[d.item||'—']=(items[d.item||'—']||0)+t;if(d.contractor)ctrs[d.contractor]=1;st[d.status||'—']=(st[d.status||'—']||0)+1;
+      var dt=d.payDate||d.date||'';if(dt>last)last=dt;});
+    var nDoc=Object.keys(docs).length;var open=_mxOpen(k);
+    var itTxt=Object.keys(items).sort(function(a,b){return items[b]-items[a];}).map(function(n){return _hubEsc(n)+' <b>'+_mxFmt(items[n])+'</b>';}).join(' · ');
+    var stTxt=Object.keys(st).length===1&&st['معتمد']?'<span style="color:var(--green);font-weight:700">✅ معتمد</span>'
+      :Object.keys(st).map(function(s){var c=s==='معتمد'?'var(--green)':s==='مرفوض'?'var(--red)':'var(--yellow)';return '<span style="color:'+c+'">'+_hubEsc(s)+' '+st[s]+'</span>';}).join('<br>');
+    var ck=Object.keys(ctrs);
+    var head='<tr class="inv-grp" onclick="_mxToggleProj(\''+String(k).replace(/[^\w-]/g,'')+'\')" style="cursor:pointer;background:rgba(99,102,241,.08);border-top:1px solid var(--border)">'
+      +'<td style="padding:9px 10px;text-align:center;color:var(--accent2);font-weight:700">'+(open?'▾':'▸')+'</td>'
+      +'<td style="padding:9px 10px;white-space:nowrap;font-size:.76rem">'+_hubEsc(last)+'</td>'
+      +'<td style="padding:9px 10px"><b style="color:var(--accent2);font-size:.92rem">'+_hubEsc(_mxProjName(k)||k)+'</b><br><span style="font-size:.68rem;color:var(--muted)">'+_hubEsc(k)+'</span></td>'
+      +'<td colspan="5" style="padding:9px 10px;font-size:.74rem;color:var(--text)"><span style="color:var(--muted)">'+nDoc+' مستخلص · '+Object.keys(items).length+' بند'+(ck.length?' · '+_hubEsc(ck.join('، ')):'')+'</span><br>'+itTxt+'</td>'
+      +'<td style="padding:9px 10px;font-weight:800;text-align:center;color:var(--accent2);white-space:nowrap">'+_mxFmt(tot)+' جم'+(appr&&appr!==tot?'<br><span style="font-size:.68rem;color:var(--green)">معتمد '+_mxFmt(appr)+'</span>':'')+'</td>'
+      +'<td style="padding:9px 10px;text-align:center;font-size:.74rem">'+stTxt+'</td>'
+      +'<td colspan="'+(cols-10)+'" style="padding:9px 10px;font-size:.7rem;color:var(--muted)">'+L.length+' سطر</td></tr>';
+    return head+L.map(function(x){return x.h;}).join('');}).join('');}
 
 function renderInvoices(){
   _initInvoicesListener();
@@ -6125,7 +6150,7 @@ function renderInvoices(){
     '</div>';
   });
 
-  let rows='';
+  let rows='';const _grp={};
   filtered.forEach((d,i)=>{
     const bg=i%2===0?'':'background:rgba(255,255,255,.025)';
     const stColor=d.status==='معتمد'?'var(--green)':d.status==='مرفوض'?'var(--red)':'var(--yellow)';
@@ -6134,7 +6159,7 @@ function renderInvoices(){
     const qty=d.execQty||0;
     const pct=d.execPct||0;
     const tot=(d.total!=null?d.total:(unitPx*qty*(pct/100)));
-    rows+='<tr id="invRow_'+d.id+'" style="'+bg+'">'+
+    const _rh='<tr id="invRow_'+d.id+'" class="inv-line" style="'+(bg?bg+';':'')+(_mxOpen(d.project)?'':'display:none')+'">'+
       '<td style="padding:8px 10px;color:var(--muted);text-align:center;font-size:.75rem">'+(i+1)+'</td>'+
       '<td style="padding:8px 10px;white-space:nowrap">'+d.date+'</td>'+
       '<td style="padding:8px 10px"><b style="color:var(--accent2)">'+_hubEsc(d.project)+'</b><br><span style="font-size:.68rem;color:var(--muted)">'+_hubEsc(_mxProjName(d.project))+'</span></td>'+
@@ -6151,8 +6176,9 @@ function renderInvoices(){
       '<td style="padding:8px 10px;font-size:.68rem;color:var(--muted)">'+(d.user||'—')+(d.lastEditBy?'<br><span style="color:var(--accent2)">✏️ '+d.lastEditBy+'</span>':'')+'</td>'+
       (canEdit&&d.status==='قيد المراجعة'?'<td style="text-align:center"><button onclick="editInvoice('+d.id+')" style="background:rgba(99,102,241,.2);color:var(--accent2);border:1px solid rgba(99,102,241,.3);border-radius:6px;padding:2px 8px;cursor:pointer;font-family:Cairo,sans-serif;font-size:.72rem">✏️</button></td>':'<td></td>')+
       (canDel?'<td class="inv-del-cell" style="text-align:center"><button onclick="deleteInvoice('+d.id+')" style="background:rgba(239,68,68,.2);color:var(--red);border:1px solid rgba(239,68,68,.3);border-radius:6px;padding:2px 8px;cursor:pointer;font-family:Cairo,sans-serif;font-size:.72rem">🗑</button></td>':'')+
-    '</tr>';
+    '</tr>';(_grp[d.project]=_grp[d.project]||[]).push({d:d,h:_rh});
   });
+  rows=_mxGroupRows(_grp,canDel?13:12);
   const delTh=canDel?'<th>حذف</th>':'';
 
   document.getElementById('tab-invoices').innerHTML=
@@ -6200,7 +6226,7 @@ function renderInvoices(){
       '<span style="display:inline-flex;gap:8px;margin-right:10px;align-items:center">'+
         '<select id="invFilterProj" onchange="renderInvoices()" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-family:Cairo,sans-serif;font-size:.78rem;outline:none"><option value="">كل المشاريع</option>'+projOpts+'</select>'+
         '<select id="invFilterStatus" onchange="renderInvoices()" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-family:Cairo,sans-serif;font-size:.78rem;outline:none"><option value="">كل الحالات</option><option value="قيد المراجعة">⏳ قيد المراجعة</option><option value="معتمد">✅ معتمد</option><option value="مرفوض">❌ مرفوض</option></select>'+
-        '<button onclick="exportInvoicesExcel()" style="background:rgba(34,197,94,.12);border:1px solid var(--green);color:var(--green);border-radius:8px;padding:5px 14px;font-size:.78rem;font-family:Cairo,sans-serif;cursor:pointer;white-space:nowrap">📤 تصدير Excel</button>'+
+        '<button onclick="_mxToggleAll(!window._MX_OPEN.__all)" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 12px;font-size:.78rem;font-family:Cairo,sans-serif;cursor:pointer;white-space:nowrap">'+(window._MX_OPEN&&window._MX_OPEN.__all?'▴ اقفل البنود':'▾ افتح بنود كل القطع')+'</button>'+'<button onclick="exportInvoicesExcel()" style="background:rgba(34,197,94,.12);border:1px solid var(--green);color:var(--green);border-radius:8px;padding:5px 14px;font-size:.78rem;font-family:Cairo,sans-serif;cursor:pointer;white-space:nowrap">📤 تصدير Excel</button>'+
       '</span>'+
     '</div>'+
     (filtered.length?
