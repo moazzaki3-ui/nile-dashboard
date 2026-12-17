@@ -1009,7 +1009,7 @@ function _hasAccount(u){var lu=String(u||'').toLowerCase();return Object.values(
 function _renderAuthAdmin(){
   var el=document.getElementById('authAdminWrap');if(!el)return;
   var all=[..._fbUsersCache.map(function(u){return u.username;}),..._STATIC_USERS.map(function(u){return u.username;}),_AU.u];
-  all=all.filter(function(v,i){return v&&all.indexOf(v)===i;});
+  all=all.filter(function(v,i){return v&&all.indexOf(v)===i&&!(typeof _REMOVED_USERS!=='undefined'&&_REMOVED_USERS.includes(v));});
   var left=all.filter(function(u){return !_hasAccount(u);});
   var req=Object.keys(_AUTH_REQ);
   var h='<div style="font-size:.8rem;margin-bottom:6px">'+(left.length?('⏳ لسه مادخلوش بالنظام الجديد ('+left.length+'): '+left.map(_hubEsc).join('، ')):'✓ كل المستخدمين عندهم حساب دخول. تقدر تقفل قواعد Firebase دلوقتي.')+'</div>';
