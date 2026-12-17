@@ -5796,6 +5796,13 @@ function saveInvoiceEdit(id){
 // كود العقد، وقيمة الأعمال الحالية قبل خصم التأمين، ويقسمها على بنود القايمة الموحدة. مفيش حاجة بتتحفظ قبل شاشة المراجعة.
 // بنود تكلفة زيادة على قايمة الإنجاز الموحدة (معاذ، 17 ديسمبر)
 var _MX_EXTRA=['الإحلال','تركيب أبواب','صب جراج'];function _mxItems(){return _STD_PKGS.concat(_MX_EXTRA.filter(function(n){return _STD_PKGS.indexOf(n)<0;}));}
+// اسم المقاول: خط الـ PDF بيطلع حروف بديلة، فبنرجّعها عربي
+var _MX_GL={'ʙ':'د','ʰ':'ب','ʺ':'م','ʴ':'ح','ʨ':'و','ʛ':'ر','ʽ':'ي','ʢ':'ط','ʸ':'ص','ʳ':'ج','ʝ':'س','ʕ':'ؤ','ʧ':'ن','ɺ':'ع','ॼ':'ب','ʶ':'س','ʻ':'ن','Ȅ':'ي','ʡ':'ط','ʖ':'ب','ʜ':'ز','ؗ':'ك','Ǽ':'ب','ʵ':'خ','ʗ':'ت','ʂ':'ه','ॽ':'ي','ʱ':'ت','ɻ':'ع','ǽ':'ي','ʹ':'ض','ﷲ':'الله','ʦ':'و'};
+function _mxDecName(raw){var s=String(raw||'').split(/\s*[-(]|\)/)[0].trim();
+  return s.split(/\s+/).map(function(w){var out='',run='';function fl(){out+=run.split('').reverse().join('');run='';}
+    for(var i=0;i<w.length;i++){var ch=w[i];if(_MX_GL[ch])run+=ch;else{fl();out+=ch;}}fl();
+    out=out.split('').map(function(ch,i,a){if(ch==='ʦ')return i===a.length-1?'م':'و';return _MX_GL[ch]||ch;}).join('');return out;}).join(' ').replace(/\s+/g,' ').trim();}
+var _MX_CTRMAP={};
 var _MX_PENDING=null,_MX_CODEMAP={},_mxMapInit=false;
 function _mxNum(s){s=String(s).replace(/[٠-٩]/g,function(c){return '٠١٢٣٤٥٦٧٨٩'.indexOf(c);}).replace(/[۰-۹]/g,function(c){return '۰۱۲۳۴۵۶۷۸۹'.indexOf(c);});
   s=s.replace(/[٬\s]/g,'').replace(/[,٫]/g,'.');var neg=false;if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1);}
@@ -5823,7 +5830,7 @@ async function _mxParsePdf(pdfjs,data){
   pages.forEach(function(p){
     var di=-1;p.rows.forEach(function(r,i){if(di<0&&/[0-9٠-٩]{1,2}\/[0-9٠-٩]{1,2}\/[0-9٠-٩]{4}/.test(r.text.replace(/\s/g,'')))di=i;});
     if(di>=0){
-      cur={pages:[p.n],lines:[],sums:[],zone:'',plot:'',certNo:'',docNo:'',date:'',code:''};certs.push(cur);
+      cur={pages:[p.n],lines:[],sums:[],zone:'',plot:'',certNo:'',docNo:'',date:'',code:'',ctr:''};certs.push(cur);
       var hdr=p.rows.slice(di,di+4);var W=p.w;
       var dr=p.rows[di];var dm=dr.text.replace(/\s/g,'').match(/([0-9٠-٩]{1,2}\/[0-9٠-٩]{1,2}\/[0-9٠-٩]{4})/);cur.date=dm?_mxDig(dm[1]):'';
       dr.toks.forEach(function(t){var v=_mxNum(t.s);if(v!=null&&t.x>W*.3&&t.x<W*.6&&Number.isInteger(v)&&v<1000&&!cur.certNo)cur.certNo=String(v);});
@@ -5831,7 +5838,12 @@ async function _mxParsePdf(pdfjs,data){
         r.toks.forEach(function(t){
           if(t.x>W*.6&&k<=2){if(/^[A-Za-z]$/.test(t.s)&&!cur.zone)cur.zone=t.s.toUpperCase();
             var v=_mxNum(t.s);if(v!=null&&Number.isInteger(v)&&v>0&&v<2000&&!cur.plot)cur.plot=String(v);}
-          if(t.x>W*.25&&t.x<W*.62&&/[A-Za-z]/.test(t.s)&&k>=1)cur.code=(cur.code?cur.code+' ':'')+t.s;});});
+          if(t.x>W*.25&&t.x<W*.62&&/[A-Za-z]/.test(t.s)&&k>=1)cur.code=(cur.code?cur.code+' ':'')+t.s;});
+        var lab=r.toks.find(function(t){return /الʴادة|السادة/.test(t.s);});
+        if(lab&&!cur.ctr){var ts=r.toks.filter(function(t){return t.x<lab.x&&t.x>W*.45;}).sort(function(a,b){return b.x-a.x;});var parts=[],prev=null;
+          for(var q=0;q<ts.length;q++){var t=ts[q];if(/^(كʦد|كود)$/.test(t.s))break;if(t.s==='/')continue;
+            if(prev&&prev.x-t.xe<1.2)parts[parts.length-1]+=t.s;else parts.push(t.s);prev=t;}
+          cur.ctr=parts.join(' ');}});
       p.rows=p.rows.slice(di+4);
     } else if(cur)cur.pages.push(p.n);
     if(!cur)return;
@@ -5877,7 +5889,9 @@ function _mxProj(c){var k=((c.plot||'')+(c.zone||'')).toUpperCase();if(!k)return
 function _mxProjName(code){var p=PROJECTS.find(function(x){return x.code===code;});return (typeof ACTIVE_NAMES!=='undefined'&&ACTIVE_NAMES[code])||(p?p.name:'');}
 function _mxMonth(d){var m=String(d||'').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?m[3]+'-'+('0'+m[2]).slice(-2):'';}
 function _mxInitMap(){if(_mxMapInit)return;_mxMapInit=true;
-  _DB.ref('invoices_codemap').on('value',function(s){_MX_CODEMAP=s.val()||{};},function(e){_fbErr('invoices_codemap',e);});}
+  _DB.ref('invoices_codemap').on('value',function(s){_MX_CODEMAP=s.val()||{};},function(e){_fbErr('invoices_codemap',e);});
+  _DB.ref('invoices_contractors').on('value',function(s){_MX_CTRMAP=s.val()||{};},function(e){_fbErr('invoices_contractors',e);});}
+function _mxCtrKey(n){return String(n||'').replace(/[.#$\[\]\/\s]+/g,'_').slice(0,80);}
 function _mxNotice(ok,msg){var n=document.getElementById('invNotice');if(!n){if(!ok)alert(msg);return;}n.style.display='block';
   n.style.background=ok?'rgba(34,197,94,.15)':'rgba(239,68,68,.15)';n.style.color=ok?'var(--green)':'var(--red)';n.style.borderColor=ok?'rgba(34,197,94,.3)':'rgba(239,68,68,.3)';
   n.textContent=msg;setTimeout(function(){n.style.display='none';},6000);}
@@ -5905,7 +5919,7 @@ function _mxReview(certs,fname){
     var dup=!!(c.docNo&&(seen[c.docNo]||inFile[c.docNo]));if(c.docNo)inFile[c.docNo]=1;
     var ok=!!c.gross&&Math.abs(c.lineSum-c.gross.cur)<1;
     return {i:i,c:c,amount:amt,net:c.net?c.net.cur:null,retention:c.gross&&c.net?Math.round((c.gross.cur-c.net.cur)*100)/100:null,
-      project:_mxProj(c),item:g.item,how:g.how,auto:g.item,dup:dup,ok:ok,on:!dup&&amt!==0};})};
+      project:_mxProj(c),item:g.item,how:g.how,auto:g.item,dup:dup,ok:ok,on:!dup&&amt!==0,ctrAuto:_mxDecName(c.ctr),ctr:(_MX_CTRMAP[_mxCtrKey(_mxDecName(c.ctr))]||_mxDecName(c.ctr))};})};
   _mxDraw();
 }
 function _mxItemOpts(sel){var o='<option value="">— اختار البند —</option><option value="*"'+(sel==='*'?' selected':'')+'>بياض (يتقسم داخلي/خارجي/منور وسلم من السطور)</option>';
@@ -5930,18 +5944,18 @@ function _mxDraw(keep){
     return '<tr style="'+(r.on?'':'opacity:.45')+'"><td style="text-align:center"><input type="checkbox"'+(r.on?' checked':'')+' onchange="_mxSet('+r.i+',\'on\',this.checked)"></td>'
       +'<td style="white-space:nowrap;font-size:.72rem">'+_hubEsc(c.docNo||'—')+'<br><span style="color:var(--muted)">م'+_hubEsc(c.certNo||'?')+' · '+_hubEsc(c.date||'')+'</span></td>'
       +'<td><b>'+_hubEsc((c.plot||'?')+(c.zone||''))+'</b><br><select style="max-width:150px;font-size:.72rem" onchange="_mxSet('+r.i+',\'project\',this.value)">'+_mxProjOpts(r.project)+'</select></td>'
-      +'<td style="font-size:.72rem;direction:ltr;text-align:left">'+_hubEsc(c.code||'—')+'</td>'
+      +'<td style="font-size:.72rem"><input type="text" value="'+_hubEsc(r.ctr||'')+'" placeholder="اسم المقاول" onchange="_MX_PENDING.certs['+r.i+'].ctr=this.value.trim()" style="width:150px;font-size:.72rem;font-family:Cairo,sans-serif"><div style="direction:ltr;text-align:left;color:var(--muted);margin-top:2px">'+_hubEsc(c.code||'—')+'</div></td>'
       +'<td><select style="max-width:190px;font-size:.72rem" onchange="_mxSet('+r.i+',\'item\',this.value)">'+_mxItemOpts(r.item)+'</select>'+(spTxt?'<div style="font-size:.68rem;color:var(--muted);margin-top:3px">'+spTxt+'</div>':'')+'</td>'
       +'<td style="text-align:center;font-weight:700;color:var(--accent2)">'+_mxFmt(r.amount)+'</td>'
       +'<td style="text-align:center;font-size:.72rem;color:var(--muted)">'+_mxFmt(r.retention)+'<br>صافي '+_mxFmt(r.net)+'</td>'
       +'<td style="font-size:.7rem">'+(flags.join('<br>')||'<span style="color:var(--green)">✓</span>')+'</td></tr>';}).join('');
   var html='<div class="card" style="max-width:1150px;width:100%;max-height:90vh;display:flex;flex-direction:column;padding:16px;background:var(--card,#1e293b)">'
     +'<div class="section-title" style="margin-bottom:6px">📄 مراجعة المستخلصات قبل الحفظ — '+_hubEsc(P.fname)+'</div>'
-    +'<div style="font-size:.76rem;color:var(--muted);margin-bottom:8px">لقيت '+P.certs.length+' مستخلص. المبلغ اللي هيتسجل تكلفة فعلية = الأعمال الحالية <b>قبل خصم التأمين</b>. راجع المشروع والبند لكل مستخلص، وشيل العلامة من اللي مش عايزه. أي بند تغيّره لكود عقد معيّن هفتكره المرة الجاية.</div>'
+    +'<div style="font-size:.76rem;color:var(--muted);margin-bottom:8px">لقيت '+P.certs.length+' مستخلص. المبلغ اللي هيتسجل تكلفة فعلية = الأعمال الحالية <b>قبل خصم التأمين</b>، وبيتسجل معتمد. راجع المشروع والبند لكل مستخلص، وشيل العلامة من اللي مش عايزه. أي بند تغيّره لكود عقد معيّن هفتكره المرة الجاية.</div>'
     +'<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:.8rem;margin-bottom:8px"><span>هيتسجل: <b>'+on.length+'</b> مستخلص</span><span>قبل الخصم: <b style="color:var(--accent2)">'+_mxFmt(tg)+'</b> جم</span><span>الصافي: <b>'+_mxFmt(tn)+'</b> جم</span>'
     +'<label style="display:inline-flex;gap:6px;align-items:center">تاريخ الصرف <input type="date" id="mxPayDate" value="'+_hubEsc(P.payDate||'')+'" onchange="_MX_PENDING.payDate=this.value" style="font-size:.75rem"></label>'
     +(miss?'<span style="color:var(--red)">⚠ '+miss+' مستخلص ناقصه مشروع أو بند</span>':'')+'</div>'
-    +'<div class="mx-scroll" style="overflow:auto;flex:1"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr><th></th><th>رقم المستند</th><th>المشروع</th><th>كود العقد</th><th>البند</th><th>قبل الخصم</th><th>التأمين</th><th>ملاحظات</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+    +'<div class="mx-scroll" style="overflow:auto;flex:1"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr><th></th><th>رقم المستند</th><th>المشروع</th><th>المقاول / كود العقد</th><th>البند</th><th>قبل الخصم</th><th>التأمين</th><th>ملاحظات</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
     +'<div style="display:flex;gap:8px;margin-top:12px"><button class="form-btn form-btn-green" onclick="_mxSave()"'+(on.length&&!miss?'':' disabled')+'>✅ سجّل '+on.length+' مستخلص</button><button class="form-btn" onclick="_mxClose()" style="background:var(--card);color:var(--text);border:1px solid var(--border)">إلغاء</button></div></div>';
   if(!m){m=document.createElement('div');m.id='mxModal';m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';document.body.appendChild(m);}
   m.innerHTML=html;if(keep){var s2=m.querySelector('.mx-scroll');if(s2)s2.scrollTop=sy;}
@@ -5950,22 +5964,24 @@ function _mxSave(){
   var P=_MX_PENDING;if(!P)return;var on=P.certs.filter(function(r){return r.on;});
   if(!on.length||on.some(function(r){return !r.project||!r.item;}))return;
   var seen={};_INVOICES_DATA.forEach(function(d){if(d.docNo)seen[d.docNo]=1;});
-  var sess=window._CURRENT_SESSION||{};var who=sess.name||sess.username||'PDF';var base=Date.now();var n=0,nc=0,maps={};
+  var sess=window._CURRENT_SESSION||{};var who=sess.name||sess.username||'PDF';var base=Date.now();var n=0,nc=0,maps={},ctrs={};
   on.forEach(function(r){var c=r.c;if(c.docNo&&seen[c.docNo])return;if(c.docNo)seen[c.docNo]=1;nc++;
     _mxSplit(c,r.item,r.amount).forEach(function(s){
       var name=s.item==='أخرى'?('أخرى — '+(_mxCodeKey(c)||c.code||'بدون كود')):s.item;
-      var row={id:base+(n++),project:r.project,item:name,unit:'مستخلص',unitPrice:s.amount,execQty:1,execPct:100,total:s.amount,status:'قيد المراجعة',
+      var row={id:base+(n++),project:r.project,item:name,unit:'مستخلص',unitPrice:s.amount,execQty:1,execPct:100,total:s.amount,status:'معتمد',contractor:r.ctr||'',
         date:c.date||new Date().toLocaleDateString('ar-EG'),user:who,ts:new Date().toISOString(),src:'pdf',docNo:c.docNo||'',certNo:c.certNo||'',
         contractCode:c.code||'',month:_mxMonth(c.date),file:P.fname};
       if(P.payDate)row.payDate=P.payDate;
       if(r.item==='*'||s.amount!==r.amount)row.certTotal=r.amount;
       if(r.net!=null){row.certNet=r.net;row.certRetention=r.retention;}
       _INVOICES_DATA.unshift(row);});
-    var key=_mxCodeKey(c);if(key&&r.item!==r.auto&&r.item!=='أخرى')maps[key]=r.item;});
+    var key=_mxCodeKey(c);if(key&&r.item!==r.auto&&r.item!=='أخرى')maps[key]=r.item;
+    if(r.ctr&&r.ctrAuto&&r.ctr!==r.ctrAuto)ctrs[_mxCtrKey(r.ctrAuto)]=r.ctr;});
   _saveInvoicesData();
   Object.keys(maps).forEach(function(k){_MX_CODEMAP[k]=maps[k];_DB.ref('invoices_codemap/'+k).set(maps[k]).catch(function(e){_fbErr('invoices_codemap',e);});});
+  Object.keys(ctrs).forEach(function(k){_MX_CTRMAP[k]=ctrs[k];_DB.ref('invoices_contractors/'+k).set(ctrs[k]).catch(function(e){_fbErr('invoices_contractors',e);});});
   try{addChangelog('المستخلصات — رفع '+nc+' مستخلص من PDF ('+P.fname+')');}catch(e){}
-  _mxClose();renderInvoices();_mxNotice(true,'✅ اتسجّل '+nc+' مستخلص ('+n+' سطر على البنود) — قيد المراجعة');
+  _mxClose();renderInvoices();_mxNotice(true,'✅ اتسجّل '+nc+' مستخلص ('+n+' سطر على البنود) — معتمد');
 }
 // جدول التكلفة الفعلية لكل بند من المستخلصات (من غير المرفوض)
 function _mxItemCostHtml(){
@@ -5986,6 +6002,39 @@ function _mxItemCostHtml(){
     +(body?'<div class="chart-card" style="margin-bottom:16px"><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr><th>المشروع</th>'+cl.map(function(k){return '<th>'+_hubEsc(k)+'</th>';}).join('')+'<th>الإجمالي</th></tr></thead><tbody>'+body
       +'<tr style="border-top:2px solid var(--border);font-weight:700"><td>الإجمالي</td>'+cl.map(function(k){return '<td style="text-align:center">'+_mxFmt(tot[k]||0)+'</td>';}).join('')+'<td style="text-align:center;color:var(--accent2)">'+_mxFmt(tot.t)+'</td></tr></tbody></table></div></div>'
       :'<div style="color:var(--muted);font-size:.8rem;margin-bottom:12px">مفيش مستخلصات في الشهر ده.</div>');
+}
+
+// تكلفة البند من المستخلصات، بتظهر جنب البند في التحديث السريع
+function _mxPkgCost(code,name){try{_initInvoicesListener();}catch(e){}
+  var D=_INVOICES_DATA;if(!D.length){try{D=JSON.parse(localStorage.getItem(_INV_KEY)||'[]');}catch(e){D=[];}}
+  var t=0,f=false;D.forEach(function(d){if(d.project===code&&d.item===name&&d.status!=='مرفوض'){t+=(d.total||0);f=true;}});return f?t:null;}
+// ملخص صرف المقاولين بالشهر / الربع / السنة
+function _mxPer(d,kind){var m=String(d.payDate||'').slice(0,7)||d.month||'';if(!m)return '';var y=m.slice(0,4),mo=+m.slice(5,7);
+  return kind==='y'?y:kind==='q'?(y+' Q'+Math.ceil(mo/3)):m;}
+function _mxCtrHtml(){
+  var kind=window._MX_CK||'m';var D=_INVOICES_DATA.filter(function(d){return d.src==='pdf'&&d.status!=='مرفوض';});
+  if(!D.length)return '';
+  var pers={};D.forEach(function(d){var p=_mxPer(d,kind);if(p)pers[p]=1;});var pl=Object.keys(pers).sort().reverse();
+  var per=window._MX_CP;if(per!=='all'&&pl.indexOf(per)<0)per=pl[0]||'all';
+  var by={},seen={};D.forEach(function(d){if(per!=='all'&&_mxPer(d,kind)!==per)return;var nm=d.contractor||('بدون اسم — '+(d.contractCode||''));
+    var c=by[nm]||(by[nm]={g:0,n:0,k:0,pr:{}});c.g+=(d.total||0);c.pr[_mxProjName(d.project)||d.project]=1;
+    var dk=d.docNo||('r'+d.id);if(!seen[dk]){seen[dk]=1;c.k++;c.n+=(d.certNet!=null?d.certNet:(d.total||0));}});
+  var rows=Object.keys(by).map(function(k){return {nm:k,c:by[k]};}).sort(function(a,b){return b.c.g-a.c.g;});
+  var mx=rows.reduce(function(a,r){return Math.max(a,Math.abs(r.c.g));},0)||1;var tg=0,tn=0;rows.forEach(function(r){tg+=r.c.g;tn+=r.c.n;});
+  var ks={m:'شهر',q:'ربع سنة',y:'سنة'};
+  var sel='<select onchange="window._MX_CK=this.value;window._MX_CP=\'\';renderInvoices()" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-family:Cairo,sans-serif;font-size:.78rem">'
+    +Object.keys(ks).map(function(k){return '<option value="'+k+'"'+(k===kind?' selected':'')+'>'+ks[k]+'</option>';}).join('')+'</select>'
+    +'<select onchange="window._MX_CP=this.value;renderInvoices()" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-family:Cairo,sans-serif;font-size:.78rem">'
+    +pl.map(function(p){return '<option value="'+p+'"'+(p===per?' selected':'')+'>'+p+'</option>';}).join('')+'<option value="all"'+(per==='all'?' selected':'')+'>كل الفترات</option></select>';
+  var bars=rows.map(function(r){var w=Math.max(1,Math.round(Math.abs(r.c.g)/mx*100));
+    return '<tr title="'+_hubEsc(r.nm)+': '+_mxFmt(r.c.g)+' جم قبل الخصم، '+_mxFmt(r.c.n)+' جم صافي">'
+      +'<td style="white-space:nowrap;font-weight:600">'+_hubEsc(r.nm)+'<div style="font-size:.66rem;color:var(--muted);font-weight:400">'+_hubEsc(Object.keys(r.c.pr).join('، '))+'</div></td>'
+      +'<td style="text-align:center">'+r.c.k+'</td>'
+      +'<td style="min-width:200px"><div style="display:flex;align-items:center;gap:6px"><div style="height:14px;width:'+w+'%;background:var(--accent2);border-radius:0 4px 4px 0;opacity:.85"></div><span style="font-size:.74rem;white-space:nowrap">'+_mxFmt(r.c.g)+'</span></div></td>'
+      +'<td style="text-align:center;color:var(--green)">'+_mxFmt(r.c.n)+'</td></tr>';}).join('');
+  return '<div class="section-title" style="margin-top:12px;flex-wrap:wrap;gap:8px"><span>👷 ملخص الصرف للمقاولين</span><span style="display:inline-flex;gap:8px;margin-right:10px">'+sel+'</span></div>'
+    +'<div class="chart-card" style="margin-bottom:16px"><div style="font-size:.74rem;color:var(--muted);margin-bottom:6px">'+rows.length+' مقاول · الإجمالي قبل خصم التأمين <b style="color:var(--accent2)">'+_mxFmt(tg)+'</b> جم · الصافي <b style="color:var(--green)">'+_mxFmt(tn)+'</b> جم. الفترة بتتحسب من تاريخ الصرف، ولو مش متسجل من تاريخ المستخلص.</div>'
+    +'<div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr><th>المقاول</th><th>مستخلصات</th><th>قبل خصم التأمين</th><th>الصافي</th></tr></thead><tbody>'+bars+'</tbody></table></div></div>';
 }
 
 function renderInvoices(){
@@ -6086,7 +6135,7 @@ function renderInvoices(){
       '</div>'+
     '</div>':'')+
 
-    _mxItemCostHtml()+
+    _mxItemCostHtml()+_mxCtrHtml()+
     (Object.keys(byProj).length?
     '<div class="section-title" style="margin-top:12px">📊 ملخص المستخلصات لكل مشروع</div>'+
     '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px">'+projSummary+'</div>':'')+
@@ -11475,7 +11524,7 @@ function _quickPanelHtml(code){
       +'<select class="q-pkg-sel" onchange="_qSetPkg(\''+code+'\','+i+',this.value)">'+_qPctOpts(p)+'</select></span>'
       +'<div class="q-pk-x"><input type="text" class="q-in q-pk-note" maxlength="300" placeholder="✏️ ملاحظة على البند..." value="'+_qAttr(k.note||'')+'" onchange="_qSetPkgNote(\''+code+'\','+i+',this.value)">'
       +(_qCanDelPkg(k)?'<button class="q-chip sm q-del" title="امسح البند" onclick="_qDelPkg(\''+code+'\','+i+',\''+_qAttr(_qJs(k.n))+'\')">🗑 مسح</button>':'')
-      +(k.by?'<span class="q-by">أضافه '+_hubEsc(k.by)+'</span>':'')+'</div></div>';
+      +((function(){var _c=_mxPkgCost(code,k.n);return _c!=null?'<span class="q-by" style="color:var(--green)" title="من المستخلصات قبل خصم التأمين">💵 '+_mxFmt(_c)+' جم</span>':'';})())+(k.by?'<span class="q-by">أضافه '+_hubEsc(k.by)+'</span>':'')+'</div></div>';
   }).join(''):'<div style="color:var(--muted);font-size:.75rem">مفيش بنود لسه للمشروع ده.</div>';
   var acts=[];
   pk.forEach(function(k){if((k.p||0)>0&&(k.p||0)<100)acts.push('جارى '+k.n);});
