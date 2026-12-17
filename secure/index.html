@@ -1918,9 +1918,9 @@ function renderUpdates(){
     const pkgsHtml=u&&u.packages&&u.packages.length
       ? u.packages.map((pk,_pi)=>{
           const fill=pctColor(pk.p);
-          const noteHtml=pk.note?`<div class="pkg-note">💬 ${pk.note}</div>`:'';
+          const noteHtml=pk.note?`<div class="pkg-note">💬 ${_hubEsc(pk.note)}</div>`:'';
           return `<div class="pkg-row">
-            <span class="pkg-lbl">${pk.n}</span>
+            <span class="pkg-lbl">${_hubEsc(pk.n)}</span>
             <div class="pkg-track"><div class="pkg-fill" style="width:${pk.p}%;background:${fill}"></div></div>
             ${_qCanEdit()?_pkgSel(code,_pi,pk.p):`<span class="pkg-pct" style="color:${fill}">${pk.p}%</span>`}
           </div>${noteHtml}`;
@@ -2273,7 +2273,7 @@ function renderTracking(){
         <td style="color:var(--accent2);font-weight:700">${p}%</td>
         <td style="min-width:130px"><div style="display:flex;align-items:center;gap:6px"><div style="flex:1;height:7px;background:rgba(255,255,255,.06);border-radius:4px;overflow:hidden"><div style="width:${p}%;height:100%;background:${p>=dayPct?'var(--green)':'var(--orange)'};border-radius:4px"></div></div><span style="font-size:.68rem;color:var(--muted);width:24px">${p}%</span></div></td>
         <td><span class="status-badge" style="background:${colBg};color:${col};border:1px solid ${colBd}">${p>=dayPct?'في الموعد':'متأخر'}</span></td>
-        <td style="font-size:.7rem;color:var(--muted);max-width:160px">${pkg.note||''}</td>
+        <td style="font-size:.7rem;color:var(--muted);max-width:160px">${_hubEsc(pkg.note||'')}</td>
       </tr>`;
     }).join('');
     const mH=`<thead><tr><th>البند</th><th style="color:var(--muted)">المخطط %</th><th style="color:var(--accent2)">المنجز %</th><th>التقدم</th><th>الحالة</th><th>ملاحظة</th></tr></thead>`;
@@ -2405,11 +2405,11 @@ function showProjectDetail(code){
         }
         return `<div class="modal-pkg">
           <div style="display:flex;align-items:center;justify-content:space-between;font-size:.76rem">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span>${icon}</span><span style="font-weight:700">${pkg.n}</span>${badge}</div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span>${icon}</span><span style="font-weight:700">${_hubEsc(pkg.n)}</span>${badge}</div>
             <b style="color:${p===100?'var(--green)':p>0?color:'var(--muted)'};font-size:.82rem">${p}%</b>
           </div>
           <div class="modal-pkg-bar"><div class="modal-pkg-fill" style="width:${p}%;background:${barCol}"></div></div>
-          ${pkg.note?`<div style="font-size:.65rem;color:var(--muted);padding-right:20px;margin-top:1px">${pkg.note}</div>`:''}
+          ${pkg.note?`<div style="font-size:.65rem;color:var(--muted);padding-right:20px;margin-top:1px">${_hubEsc(pkg.note)}</div>`:''}
         </div>`;
       }).join('')}
     </div>`:'';
@@ -3026,7 +3026,7 @@ function updatePackage(code, pkgName, pct){
     addChangelog('بند ' + pkg.n + ' في ' + code + ' → ' + pct + '%');
   } else {
     // Add new package
-    upd.packages.push({n: pkgName, p: pct, note:''});
+    upd.packages.push(_qNewPkg(pkgName,pct,''));
     upd.last_updated = todayAr();
     _qSyncPct(code);
     refreshAll();
@@ -3197,7 +3197,7 @@ function submitFormUpdate(){
     const newNameEl=document.getElementById('newPkgName');
     const newName=newNameEl?newNameEl.value.trim():'';
     if(!newName){addChatMsg('⚠️ ادخل اسم البند الجديد في الخانة المخصصة','error');return;}
-    upd.packages.push({n:newName, p:pct, note:note});
+    upd.packages.push(_qNewPkg(newName,pct,note));
     addChatMsg('✅ بند جديد <b>'+newName+'</b> في <b>'+_projName(code)+'</b> → <b>'+pct+'%</b>', 'bot');
     addChangelog('بند جديد '+newName+' في '+code+' → '+pct+'%');
   } else {
@@ -11120,8 +11120,26 @@ function _qSetPkg(code,idx,v){
 function _qAddPkg(code){
   if(!_qCanEdit())return;
   var n=(prompt('اسم البند الجديد:')||'').trim();if(!n)return;
-  var upd=_qUpd(code);upd.packages.push({n:n,p:0,note:''});upd.last_updated=todayAr();_qSyncPct(code);
+  var upd=_qUpd(code);upd.packages.push(_qNewPkg(n,0,''));upd.last_updated=todayAr();_qSyncPct(code);
   _qDone(code,'بند جديد '+n+' في '+code);
+}
+function _qMe(){var s=window._CURRENT_SESSION||{};return s.username||'';}
+function _qNewPkg(n,p,note){var me=_qMe();var o={n:n,p:p||0,note:note||''};if(me){o.by=me;o.at=new Date().toISOString();}return o;}
+function _qCanDelPkg(pk){if(!pk||!_qCanEdit())return false;if(window._CURRENT_ROLE==='admin')return true;var me=_qMe();return !!(me&&pk.by&&pk.by===me);}
+function _qSetPkgNote(code,idx,v){
+  if(!_qCanEdit())return;
+  var upd=_qUpd(code);var pk=upd.packages[idx];if(!pk)return;
+  v=String(v||'').trim().slice(0,300);if((pk.note||'')===v)return;
+  pk.note=v;upd.last_updated=todayAr();
+  _qDone(code,'ملاحظة على '+pk.n+' في '+code+(v?': '+v:' (اتمسحت)'));
+}
+function _qDelPkg(code,idx,name){
+  var upd=_qUpd(code);var pk=upd.packages[idx];
+  if(!pk||pk.n!==name){_qToast('البيانات اتغيرت، جرب تاني');_qRefreshModal(code);return;}
+  if(!_qCanDelPkg(pk)){_qToast('تقدر تمسح البنود اللي انت ضفتها بس');return;}
+  if(!confirm('تمسح بند "'+pk.n+'" من '+code+'؟'))return;
+  upd.packages.splice(idx,1);upd.last_updated=todayAr();_qSyncPct(code);
+  _qDone(code,'مسح بند '+pk.n+' من '+code);
 }
 function _qSetAct(code,v){
   if(!_qCanEdit())return;
@@ -11182,7 +11200,10 @@ function _quickPanelHtml(code){
     var quick=[0,25,50,75].map(function(v){return '<button class="q-chip sm'+(v===p?' on':'')+'" onclick="_qSetPkg(\''+code+'\','+i+','+v+')">'+v+'%</button>';}).join('')
       +'<button class="q-chip sm done'+(p===100?' on':'')+'" onclick="_qSetPkg(\''+code+'\','+i+',100)">✓ تم</button>';
     return '<div class="q-pk"><span class="q-pk-n">'+_hubEsc(k.n)+'</span><span class="q-pk-b">'+quick
-      +'<select class="q-pkg-sel" onchange="_qSetPkg(\''+code+'\','+i+',this.value)">'+_qPctOpts(p)+'</select></span></div>';
+      +'<select class="q-pkg-sel" onchange="_qSetPkg(\''+code+'\','+i+',this.value)">'+_qPctOpts(p)+'</select></span>'
+      +'<div class="q-pk-x"><input type="text" class="q-in q-pk-note" maxlength="300" placeholder="✏️ ملاحظة على البند..." value="'+_qAttr(k.note||'')+'" onchange="_qSetPkgNote(\''+code+'\','+i+',this.value)">'
+      +(_qCanDelPkg(k)?'<button class="q-chip sm q-del" title="امسح البند" onclick="_qDelPkg(\''+code+'\','+i+',\''+_qAttr(_qJs(k.n))+'\')">🗑 مسح</button>':'')
+      +(k.by?'<span class="q-by">أضافه '+_hubEsc(k.by)+'</span>':'')+'</div></div>';
   }).join(''):'<div style="color:var(--muted);font-size:.75rem">مفيش بنود لسه للمشروع ده.</div>';
   var acts=[];
   pk.forEach(function(k){if((k.p||0)>0&&(k.p||0)<100)acts.push('جارى '+k.n);});
@@ -11306,6 +11327,7 @@ function _xlSchedule(){clearTimeout(_xlT);_xlT=setTimeout(_xlScan,250);}
    +'.q-pks{flex:1;display:flex;flex-direction:column;gap:4px}'
    +'.q-pk{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;background:rgba(255,255,255,.03);border-radius:8px;padding:4px 8px}'
    +'.q-pk-n{font-size:.75rem;font-weight:600}.q-pk-b{display:flex;gap:3px;flex-wrap:wrap;align-items:center}'
+   +'.q-pk-x{flex-basis:100%;display:flex;gap:6px;align-items:center}.q-pk-note{flex:1;min-width:0}.q-del{color:#f87171}.q-by{font-size:.62rem;color:var(--muted);white-space:nowrap}'
    +'.q-in,.q-pkg-sel,.q-st-sel{background:var(--bg,#0f172a);border:1px solid var(--border);color:#e2e8f0;border-radius:6px;padding:3px 6px;font-family:Cairo,sans-serif;font-size:.72rem}'
    +'.q-st-sel{cursor:pointer;max-width:170px}.q-pkg-sel{padding:1px 3px;font-size:.68rem}'
    +'.q-f{font-size:.7rem;color:var(--muted);display:flex;gap:4px;align-items:center}'
