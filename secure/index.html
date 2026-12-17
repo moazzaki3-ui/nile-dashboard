@@ -6043,6 +6043,54 @@ function _mxCtrHtml(){
     +'<div class="chart-card" style="margin-bottom:16px"><div style="font-size:.74rem;color:var(--muted);margin-bottom:6px">'+rows.length+' مقاول · الإجمالي قبل خصم التأمين <b style="color:var(--accent2)">'+_mxFmt(tg)+'</b> جم · الصافي <b style="color:var(--green)">'+_mxFmt(tn)+'</b> جم. الفترة بتتحسب من تاريخ الصرف، ولو مش متسجل من تاريخ المستخلص.</div>'
     +'<div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr><th>المقاول</th><th>مستخلصات</th><th>قبل خصم التأمين</th><th>الصافي</th></tr></thead><tbody>'+bars+'</tbody></table></div></div>';
 }
+// r13f: مسح المستخلصات مع نسخة احتياطي (للأدمن بس)
+function _mxWipeStats(){var s={pdf:{rows:0,docs:{},sum:0,proj:{}},man:{rows:0,sum:0,proj:{}}};
+  _INVOICES_DATA.forEach(function(d){var g=d.src==='pdf'?s.pdf:s.man;g.rows++;g.sum+=(+d.total||0);if(d.docNo&&g.docs)g.docs[d.docNo]=1;
+    var p=g.proj[d.project]||(g.proj[d.project]={n:0,t:0});p.n++;p.t+=(+d.total||0);});
+  s.pdf.certs=Object.keys(s.pdf.docs).length;return s;}
+function _mxWipeBarHtml(){if(window._CURRENT_ROLE!=='admin')return '';
+  return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px"><button class="q-chip" onclick="_mxWipePreview()">🗑️ مسح المستخلصات (بنسخة احتياطي)</button>'
+    +'<button class="q-chip" onclick="_mxWipeUndo()" title="يرجّع المستخلصات اللي اتمسحت في آخر مسح">↩ رجّع المستخلصات الممسوحة</button></div>';}
+function _mxWipeClose(){var m=document.getElementById('mxWipeModal');if(m)m.remove();}
+function _mxWipePreview(){if(window._CURRENT_ROLE!=='admin')return;var s=_mxWipeStats();
+  var man=Object.keys(s.man.proj).map(function(k){return {k:k,n:s.man.proj[k].n,t:s.man.proj[k].t};}).sort(function(a,b){return b.t-a.t;});
+  var mrows=man.map(function(r){return '<tr><td>'+_hubEsc(_mxProjName(r.k))+'</td><td style="text-align:center">'+r.n+'</td><td style="text-align:center">'+_mxFmt(r.t)+'</td></tr>';}).join('');
+  var m=document.createElement('div');m.id='mxWipeModal';m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+  m.innerHTML='<div class="card" style="max-width:640px;width:100%;max-height:88vh;overflow:auto;padding:16px;background:var(--card,#1e293b)">'
+    +'<div class="section-title" style="margin-bottom:8px">🗑️ مسح المستخلصات</div>'
+    +'<div style="font-size:.82rem;line-height:1.9">'
+    +'<div>📄 مرفوعة PDF: <b>'+s.pdf.certs+'</b> مستخلص (<b>'+s.pdf.rows+'</b> سطر) بإجمالي <b style="color:var(--accent2)">'+_mxFmt(s.pdf.sum)+'</b> جم</div>'
+    +'<div>✍️ متسجلة بإيدك أو من Excel: <b>'+s.man.rows+'</b> سطر في <b>'+man.length+'</b> مشروع بإجمالي <b style="color:var(--accent2)">'+_mxFmt(s.man.sum)+'</b> جم</div></div>'
+    +(man.length?'<div style="overflow:auto;max-height:220px;margin:8px 0"><table class="project-table" style="width:100%;font-size:.76rem"><thead><tr><th>المشروع</th><th>سطور</th><th>الإجمالي</th></tr></thead><tbody>'+mrows+'</tbody></table></div>':'')
+    +'<div style="font-size:.74rem;color:var(--muted);margin:8px 0">قبل المسح بتتحفظ نسخة كاملة على Firebase وعلى جهازك، وبينزل ملف JSON بيها. زرار "رجّع المستخلصات الممسوحة" بيرجّع آخر مسح. أسامي المقاولين والبنود اللي اتعلّمتها بتفضل زي ما هي.</div>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="q-chip" onclick="_mxWipe(\'pdf\')"'+(s.pdf.rows?'':' disabled')+'>امسح المرفوعة PDF بس ('+s.pdf.rows+' سطر)</button>'
+    +'<button class="q-chip" style="color:var(--red)" onclick="_mxWipe(\'all\')"'+(_INVOICES_DATA.length?'':' disabled')+'>امسح الكل ('+_INVOICES_DATA.length+' سطر)</button>'
+    +'<button class="q-chip" onclick="_mxWipeClose()">إلغاء</button></div></div>';
+  _mxWipeClose();document.body.appendChild(m);}
+function _mxWipe(mode){if(window._CURRENT_ROLE!=='admin')return;
+  var gone=_INVOICES_DATA.filter(function(d){return mode==='all'||d.src==='pdf';});if(!gone.length){_mxWipeClose();return;}
+  if(!confirm('هتمسح '+gone.length+' سطر من المستخلصات ('+(mode==='all'?'الكل':'المرفوعة PDF بس')+'). متأكد؟'))return;
+  var snap={ts:new Date().toISOString(),by:(window._CURRENT_SESSION||{}).username||'',mode:mode,rows:JSON.parse(JSON.stringify(gone))};
+  try{localStorage.setItem('nile_invoices_wipe_backup',JSON.stringify(snap));}catch(e){}
+  try{var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(snap)],{type:'application/json'}));a.download='invoices-backup-'+snap.ts.slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();}catch(e){}
+  _DB.ref('backups/invoices_last').set(snap).then(function(){
+    _DB.ref('backups/invoices_hist').push(snap).catch(function(){});
+    _INVOICES_DATA=_INVOICES_DATA.filter(function(d){return !(mode==='all'||d.src==='pdf');});
+    _saveInvoicesData();try{addChangelog('المستخلصات — مسح '+gone.length+' سطر ('+(mode==='all'?'الكل':'المرفوعة PDF')+') بعد نسخة احتياطي');}catch(e){}
+    _mxWipeClose();renderInvoices();_mxNotice(true,'✅ اتمسح '+gone.length+' سطر، والنسخة الاحتياطي اتحفظت');
+  }).catch(function(e){_fbErr('backups',e);alert('النسخة الاحتياطية متحفظتش، فمحصلش أي مسح.');});}
+function _mxWipeUndo(){if(window._CURRENT_ROLE!=='admin')return;
+  _DB.ref('backups/invoices_last').once('value').then(function(s){var snap=s.val();
+    if(!snap){try{snap=JSON.parse(localStorage.getItem('nile_invoices_wipe_backup')||'null');}catch(e){}}
+    var rows=snap&&snap.rows?(Array.isArray(snap.rows)?snap.rows:Object.values(snap.rows)):[];
+    if(!rows.length){alert('مفيش مسح محفوظ أرجّعه.');return;}
+    var have={};_INVOICES_DATA.forEach(function(d){have[d.id]=1;if(d.docNo)have['doc:'+d.docNo]=1;});
+    var back=rows.filter(function(d){return !have[d.id]&&!(d.docNo&&have['doc:'+d.docNo]);});
+    if(!back.length){alert('كل اللي اتمسح موجود دلوقتي، أو اترفع تاني بنفس أرقام المستندات.');return;}
+    if(!confirm('أرجّع '+back.length+' سطر اتمسحوا يوم '+String(snap.ts||'').slice(0,10)+'؟'))return;
+    _INVOICES_DATA=_INVOICES_DATA.concat(back).sort(function(a,b){return b.id-a.id;});_saveInvoicesData();
+    try{addChangelog('المستخلصات — رجوع '+back.length+' سطر من آخر مسح');}catch(e){}renderInvoices();_mxNotice(true,'✅ رجع '+back.length+' سطر');
+  });}
 
 function renderInvoices(){
   _initInvoicesListener();
@@ -6142,7 +6190,7 @@ function renderInvoices(){
       '</div>'+
     '</div>':'')+
 
-    _mxItemCostHtml()+_mxCtrHtml()+
+    _mxWipeBarHtml()+_mxItemCostHtml()+_mxCtrHtml()+
     (Object.keys(byProj).length?
     '<div class="section-title" style="margin-top:12px">📊 ملخص المستخلصات لكل مشروع</div>'+
     '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px">'+projSummary+'</div>':'')+
