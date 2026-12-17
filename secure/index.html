@@ -3562,7 +3562,7 @@ function renderDeliveries(){
     const rows=filtered.map((d,i)=>'<tr>'+
       '<td style="color:var(--muted);text-align:center">'+(i+1)+'</td>'+
       '<td style="white-space:nowrap">'+d.date+'</td>'+
-      '<td><b style="color:var(--accent2)">'+d.project+'</b><br><span style="font-size:.68rem;color:var(--muted)">'+(ACTIVE_NAMES[d.project]||'')+'</span></td>'+
+      '<td><b style="color:var(--accent2)">'+_hubEsc(d.project)+'</b><br><span style="font-size:.68rem;color:var(--muted)">'+_hubEsc(_mxProjName(d.project))+'</span></td>'+
       '<td>'+d.item+'</td>'+
       '<td><b>'+d.material+'</b></td>'+
       '<td style="text-align:center">'+d.qty+' '+(d.unit||'')+'</td>'+
@@ -5791,6 +5791,201 @@ function saveInvoiceEdit(id){
   const er=document.getElementById('invEditRow_'+id);if(er)er.remove();
   renderInvoices();
 }
+// ============ r13: رفع مستخلصات PDF ============
+// بيقرا ملف المستخلصات (PDF من السيستم) جوه المتصفح، ويطلع لكل مستخلص: المشروع (رقم القطعة + المنطقة)،
+// كود العقد، وقيمة الأعمال الحالية قبل خصم التأمين، ويقسمها على بنود القايمة الموحدة. مفيش حاجة بتتحفظ قبل شاشة المراجعة.
+var _MX_PENDING=null,_MX_CODEMAP={},_mxMapInit=false;
+function _mxNum(s){s=String(s).replace(/[٠-٩]/g,function(c){return '٠١٢٣٤٥٦٧٨٩'.indexOf(c);}).replace(/[۰-۹]/g,function(c){return '۰۱۲۳۴۵۶۷۸۹'.indexOf(c);});
+  s=s.replace(/[٬\s]/g,'').replace(/[,٫]/g,'.');var neg=false;if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1);}
+  if(/^-/.test(s)){neg=!neg;s=s.slice(1);}if(/-$/.test(s)){neg=!neg;s=s.slice(0,-1);}
+  if(!/^\d+(\.\d+)?$/.test(s))return null;var v=parseFloat(s);return neg?-v:v;}
+function _mxIsNumFrag(s){return /^[٠-٩۰-۹0-9٬,٫.\-()]+$/.test(s);}
+function _mxDig(s){return String(s).replace(/[٠-٩]/g,function(c){return '٠١٢٣٤٥٦٧٨٩'.indexOf(c);});}
+async function _mxParsePdf(pdfjs,data){
+  var doc=await pdfjs.getDocument({data:data}).promise;var pages=[];
+  for(var pn=1;pn<=doc.numPages;pn++){
+    var pg=await doc.getPage(pn);var vp=pg.getViewport({scale:1});var tc=await pg.getTextContent();
+    var its=[];tc.items.forEach(function(it){var s=it.str;if(!s||!s.trim())return;var m=pdfjs.Util.transform(vp.transform,it.transform);
+      its.push({s:s.trim(),x:m[4],y:m[5],w:it.width||0});});
+    its.sort(function(a,b){return a.y-b.y||a.x-b.x;});var rows=[];
+    its.forEach(function(it){var r=rows.length?rows[rows.length-1]:null;if(r&&Math.abs(r.y-it.y)<3)r.its.push(it);else rows.push({y:it.y,its:[it]});});
+    rows.forEach(function(r){r.its.sort(function(a,b){return a.x-b.x;});var toks=[];
+      r.its.forEach(function(it){var t=toks.length?toks[toks.length-1]:null;
+        if(t&&_mxIsNumFrag(it.s)&&_mxIsNumFrag(t.s)&&it.x-t.xe<3.5){t.s+=it.s;t.xe=it.x+(it.w||it.s.length*4);}
+        else toks.push({s:it.s,x:it.x,xe:it.x+(it.w||it.s.length*4)});});
+      r.toks=toks;r.nums=toks.map(function(t){var v=_mxNum(t.s);return v==null?null:{v:v,x:t.x,s:t.s};}).filter(Boolean);
+      r.text=toks.map(function(t){return t.s;}).join(' ');});
+    pages.push({n:pn,w:vp.width,h:vp.height,rows:rows});
+  }
+  var certs=[],cur=null;
+  pages.forEach(function(p){
+    var di=-1;p.rows.forEach(function(r,i){if(di<0&&/[0-9٠-٩]{1,2}\/[0-9٠-٩]{1,2}\/[0-9٠-٩]{4}/.test(r.text.replace(/\s/g,'')))di=i;});
+    if(di>=0){
+      cur={pages:[p.n],lines:[],sums:[],zone:'',plot:'',certNo:'',docNo:'',date:'',code:''};certs.push(cur);
+      var hdr=p.rows.slice(di,di+4);var W=p.w;
+      var dr=p.rows[di];var dm=dr.text.replace(/\s/g,'').match(/([0-9٠-٩]{1,2}\/[0-9٠-٩]{1,2}\/[0-9٠-٩]{4})/);cur.date=dm?_mxDig(dm[1]):'';
+      dr.toks.forEach(function(t){var v=_mxNum(t.s);if(v!=null&&t.x>W*.3&&t.x<W*.6&&Number.isInteger(v)&&v<1000&&!cur.certNo)cur.certNo=String(v);});
+      hdr.forEach(function(r,k){var tx=_mxDig(r.text.replace(/\s/g,''));var dn=tx.match(/(\d{5})-(\d{4})/);if(dn&&!cur.docNo)cur.docNo=dn[1]+'-'+dn[2];
+        r.toks.forEach(function(t){
+          if(t.x>W*.6&&k<=2){if(/^[A-Za-z]$/.test(t.s)&&!cur.zone)cur.zone=t.s.toUpperCase();
+            var v=_mxNum(t.s);if(v!=null&&Number.isInteger(v)&&v>0&&v<2000&&!cur.plot)cur.plot=String(v);}
+          if(t.x>W*.25&&t.x<W*.62&&/[A-Za-z]/.test(t.s)&&k>=1)cur.code=(cur.code?cur.code+' ':'')+t.s;});});
+      p.rows=p.rows.slice(di+4);
+    } else if(cur)cur.pages.push(p.n);
+    if(!cur)return;
+    p.rows.forEach(function(r){
+      if(r.nums.length>=6)cur.lines.push({nums:r.nums.map(function(n){return n.v;}),x0:r.nums[0].x,text:r.text});
+      else if(r.nums.length===3||r.nums.length===2)cur.sums.push(r.nums.map(function(n){return n.v;}));});
+  });
+  certs.forEach(function(c){var g=c.sums.find(function(s){return s.length===3;});c.gross=g?{total:g[0],cur:g[1],prev:g[2]}:null;
+    var s3=c.sums.filter(function(s){return s.length===3;});var nt=s3.length?s3[s3.length-1]:null;c.net=nt?{total:nt[0],cur:nt[1],prev:nt[2]}:null;
+    var nx=Math.min.apply(null,c.lines.map(function(l){return l.x0;}).concat([1e9]));
+    c.lines.forEach(function(l){l.cur=Math.abs(l.x0-nx)<15?(l.nums[0]||0):0;});
+    c.lineSum=Math.round(c.lines.reduce(function(a,l){return a+l.cur;},0)*100)/100;});
+  return certs;
+}
+// تحديد البند: من كود العقد الأول، ولو مش واضح من كلام السطور. '*' = بياض بيتقسم سطر سطر
+var _MX_CODE_RULES=[[/EL?EV|ELEVA|ELEVE/i,'الاسانسير'],[/MARBL/i,'رخام'],[/ELEC|ELCE/i,'كهرباء'],[/BUILD/i,'مباني'],[/PLUM/i,'سباكة'],
+  [/AL[OU]M|ALUMIN/i,'الوميتال'],[/STONE/i,'حجر'],[/PLA?S+T|PLSS/i,'*'],[/CONC|STRUCT/i,'خرسانات'],[/INSUL|ROOF/i,'عزل السطح'],[/CRYST|KRIT|KRET/i,'كريتال'],[/EARTH|EXCAV/i,'الاعمال الترابية']];
+var _MX_TEXT_RULES=[[/مʸعʙ|مصعد|اسانʛʽʶ|اسانسير/,'الاسانسير'],[/رخام/,'رخام'],[/ؗهȃʛاء|كهرباء/,'كهرباء'],[/مॼاني|مॼانى|مباني|مبانى/,'مباني'],
+  [/سॼاكة|سباكة/,'سباكة'],[/الʨمʱʽال|وميتال|ومنيوم/,'الوميتال'],[/حʛʳ|حجر/,'حجر'],[/بॽاض|بياض/,'*'],[/ʛʵسان|خرسان/,'خرسانات'],[/كريتال/,'كريتال'],[/عزل/,'عزل السطح']];
+function _mxCodeKey(c){var z=String(c.code||'');var pz=(c.plot||'')+(c.zone||'');if(pz)z=z.replace(new RegExp(pz,'ig'),'');return z.replace(/[^A-Za-z]/g,'').toUpperCase();}
+function _mxPlasterItem(t){t=String(t||'');
+  if(/الʶلʦ|لʶلʦ|السلم|الʨʻʺر|الʻʺاور|منور|مناور/.test(t))return 'بياض المنور و السلم';
+  if(/خارج|اجهة|اجهه|واجه|الʨʶر|سʨر|اسʨار|السور|اسوار/.test(t))return 'بياض خارجي';
+  return 'بياض داخلي';}
+function _mxGuess(c){
+  var key=_mxCodeKey(c);if(key&&_MX_CODEMAP[key])return {item:_MX_CODEMAP[key],how:'map'};
+  for(var i=0;i<_MX_CODE_RULES.length;i++)if(_MX_CODE_RULES[i][0].test(c.code||''))return {item:_MX_CODE_RULES[i][1],how:'code'};
+  var sc={};c.lines.forEach(function(l){for(var i=0;i<_MX_TEXT_RULES.length;i++)if(_MX_TEXT_RULES[i][0].test(l.text)){var it=_MX_TEXT_RULES[i][1];sc[it]=(sc[it]||0)+Math.abs(l.cur||0)+1;break;}});
+  var best='';Object.keys(sc).forEach(function(k){if(!best||sc[k]>sc[best])best=k;});
+  return best?{item:best,how:'text'}:{item:'',how:''};
+}
+// بيوزّع قيمة المستخلص (قبل الخصم) على البنود
+function _mxSplit(c,item,amount){
+  if(item!=='*')return [{item:item,amount:amount}];
+  var g={};c.lines.forEach(function(l){if(!l.cur)return;var k=_mxPlasterItem(l.text);g[k]=(g[k]||0)+l.cur;});
+  var ks=Object.keys(g);if(!ks.length)return [{item:'بياض داخلي',amount:amount}];
+  var s=0;ks.forEach(function(k){s+=g[k];});var diff=amount-s;
+  if(Math.abs(diff)>0.005){var big=ks.reduce(function(a,b){return Math.abs(g[a])>=Math.abs(g[b])?a:b;});g[big]+=diff;}
+  return ks.map(function(k){return {item:k,amount:Math.round(g[k]*100)/100};});
+}
+function _mxProj(c){var k=((c.plot||'')+(c.zone||'')).toUpperCase();if(!k)return '';
+  var ms=PROJECTS.filter(function(p){return String(p.name||'').replace(/\s/g,'').toUpperCase()===k;});return ms.length===1?ms[0].code:'';}
+function _mxProjName(code){var p=PROJECTS.find(function(x){return x.code===code;});return (typeof ACTIVE_NAMES!=='undefined'&&ACTIVE_NAMES[code])||(p?p.name:'');}
+function _mxMonth(d){var m=String(d||'').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?m[3]+'-'+('0'+m[2]).slice(-2):'';}
+function _mxInitMap(){if(_mxMapInit)return;_mxMapInit=true;
+  _DB.ref('invoices_codemap').on('value',function(s){_MX_CODEMAP=s.val()||{};},function(e){_fbErr('invoices_codemap',e);});}
+function _mxNotice(ok,msg){var n=document.getElementById('invNotice');if(!n){if(!ok)alert(msg);return;}n.style.display='block';
+  n.style.background=ok?'rgba(34,197,94,.15)':'rgba(239,68,68,.15)';n.style.color=ok?'var(--green)':'var(--red)';n.style.borderColor=ok?'rgba(34,197,94,.3)':'rgba(239,68,68,.3)';
+  n.textContent=msg;setTimeout(function(){n.style.display='none';},6000);}
+function uploadInvoicesPdf(){
+  var input=document.getElementById('invPdfFile');if(!input||!input.files.length)return;
+  var lib=window.pdfjsLib;if(!lib){_mxNotice(false,'⚠ قارئ الـ PDF ماتحمّلش، اعمل تحديث للصفحة وجرّب تاني');return;}
+  try{if(lib.GlobalWorkerOptions&&!lib.GlobalWorkerOptions.workerSrc)lib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';}catch(e){}
+  _mxInitMap();var f=input.files[0];var fname=f.name;
+  _mxNotice(true,'⏳ بقرا الملف…');
+  var rd=new FileReader();
+  rd.onload=function(e){
+    _mxParsePdf(lib,new Uint8Array(e.target.result)).then(function(certs){
+      input.value='';
+      if(!certs.length){_mxNotice(false,'⚠ مالقيتش مستخلصات في الملف ده. لازم يكون PDF من السيستم مش صورة متصورة');return;}
+      _mxReview(certs,fname);
+    }).catch(function(ex){input.value='';_mxNotice(false,'⚠ مقدرتش أقرا الملف: '+(ex&&ex.message||ex));});
+  };
+  rd.readAsArrayBuffer(f);
+}
+function _mxReview(certs,fname){
+  var seen={};_INVOICES_DATA.forEach(function(d){if(d.docNo)seen[d.docNo]=1;});
+  var inFile={};
+  _MX_PENDING={fname:fname,certs:certs.map(function(c,i){
+    var amt=c.gross?c.gross.cur:c.lineSum;var g=_mxGuess(c);
+    var dup=!!(c.docNo&&(seen[c.docNo]||inFile[c.docNo]));if(c.docNo)inFile[c.docNo]=1;
+    var ok=!!c.gross&&Math.abs(c.lineSum-c.gross.cur)<1;
+    return {i:i,c:c,amount:amt,net:c.net?c.net.cur:null,retention:c.gross&&c.net?Math.round((c.gross.cur-c.net.cur)*100)/100:null,
+      project:_mxProj(c),item:g.item,how:g.how,auto:g.item,dup:dup,ok:ok,on:!dup&&amt!==0};})};
+  _mxDraw();
+}
+function _mxItemOpts(sel){var o='<option value="">— اختار البند —</option><option value="*"'+(sel==='*'?' selected':'')+'>بياض (يتقسم داخلي/خارجي/منور وسلم من السطور)</option>';
+  _STD_PKGS.forEach(function(n){o+='<option value="'+_hubEsc(n)+'"'+(sel===n?' selected':'')+'>'+_hubEsc(n)+'</option>';});
+  o+='<option value="أخرى"'+(sel==='أخرى'?' selected':'')+'>أخرى</option>';return o;}
+function _mxProjOpts(sel){var ps=PROJECTS.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),'en',{numeric:true});});
+  var o='<option value="">— اختار المشروع —</option>';ps.forEach(function(p){o+='<option value="'+_hubEsc(p.code)+'"'+(sel===p.code?' selected':'')+'>'+_hubEsc(p.name)+' ('+_hubEsc(p.code)+')</option>';});return o;}
+function _mxFmt(v){return v==null?'—':(Math.round(v*100)/100).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2});}
+function _mxSet(i,k,v){var r=_MX_PENDING&&_MX_PENDING.certs[i];if(!r)return;if(k==='on')r.on=!!v;else r[k]=v;_mxDraw(true);}
+function _mxClose(){_MX_PENDING=null;var m=document.getElementById('mxModal');if(m)m.remove();}
+function _mxDraw(keep){
+  var P=_MX_PENDING;if(!P)return;var m=document.getElementById('mxModal');var st=m?m.querySelector('.mx-scroll'):null;var sy=st?st.scrollTop:0;
+  var on=P.certs.filter(function(r){return r.on;});var miss=on.filter(function(r){return !r.project||!r.item;}).length;
+  var tg=0,tn=0;on.forEach(function(r){tg+=r.amount||0;tn+=r.net||0;});
+  var rows=P.certs.map(function(r){var c=r.c;
+    var sp=r.item?_mxSplit(c,r.item,r.amount):[];
+    var spTxt=r.item==='*'?sp.map(function(s){return _hubEsc(s.item)+': '+_mxFmt(s.amount);}).join('<br>'):'';
+    var flags=[];if(r.dup)flags.push('<span style="color:var(--yellow)">متسجّل قبل كده</span>');
+    if(!r.ok)flags.push('<span style="color:var(--red)" title="مجموع السطور مش مساوي لإجمالي الأعمال الحالية">⚠ مجموع السطور '+_mxFmt(c.lineSum)+'</span>');
+    if(r.how==='text')flags.push('<span style="color:var(--muted)">البند من كلام السطور</span>');
+    if(r.how==='map')flags.push('<span style="color:var(--muted)">البند زي آخر مرة</span>');
+    return '<tr style="'+(r.on?'':'opacity:.45')+'"><td style="text-align:center"><input type="checkbox"'+(r.on?' checked':'')+' onchange="_mxSet('+r.i+',\'on\',this.checked)"></td>'
+      +'<td style="white-space:nowrap;font-size:.72rem">'+_hubEsc(c.docNo||'—')+'<br><span style="color:var(--muted)">م'+_hubEsc(c.certNo||'?')+' · '+_hubEsc(c.date||'')+'</span></td>'
+      +'<td><b>'+_hubEsc((c.plot||'?')+(c.zone||''))+'</b><br><select style="max-width:150px;font-size:.72rem" onchange="_mxSet('+r.i+',\'project\',this.value)">'+_mxProjOpts(r.project)+'</select></td>'
+      +'<td style="font-size:.72rem;direction:ltr;text-align:left">'+_hubEsc(c.code||'—')+'</td>'
+      +'<td><select style="max-width:190px;font-size:.72rem" onchange="_mxSet('+r.i+',\'item\',this.value)">'+_mxItemOpts(r.item)+'</select>'+(spTxt?'<div style="font-size:.68rem;color:var(--muted);margin-top:3px">'+spTxt+'</div>':'')+'</td>'
+      +'<td style="text-align:center;font-weight:700;color:var(--accent2)">'+_mxFmt(r.amount)+'</td>'
+      +'<td style="text-align:center;font-size:.72rem;color:var(--muted)">'+_mxFmt(r.retention)+'<br>صافي '+_mxFmt(r.net)+'</td>'
+      +'<td style="font-size:.7rem">'+(flags.join('<br>')||'<span style="color:var(--green)">✓</span>')+'</td></tr>';}).join('');
+  var html='<div class="card" style="max-width:1150px;width:100%;max-height:90vh;display:flex;flex-direction:column;padding:16px;background:var(--card,#1e293b)">'
+    +'<div class="section-title" style="margin-bottom:6px">📄 مراجعة المستخلصات قبل الحفظ — '+_hubEsc(P.fname)+'</div>'
+    +'<div style="font-size:.76rem;color:var(--muted);margin-bottom:8px">لقيت '+P.certs.length+' مستخلص. المبلغ اللي هيتسجل تكلفة فعلية = الأعمال الحالية <b>قبل خصم التأمين</b>. راجع المشروع والبند لكل مستخلص، وشيل العلامة من اللي مش عايزه. أي بند تغيّره لكود عقد معيّن هفتكره المرة الجاية.</div>'
+    +'<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:.8rem;margin-bottom:8px"><span>هيتسجل: <b>'+on.length+'</b> مستخلص</span><span>قبل الخصم: <b style="color:var(--accent2)">'+_mxFmt(tg)+'</b> جم</span><span>الصافي: <b>'+_mxFmt(tn)+'</b> جم</span>'
+    +'<label style="display:inline-flex;gap:6px;align-items:center">تاريخ الصرف <input type="date" id="mxPayDate" value="'+_hubEsc(P.payDate||'')+'" onchange="_MX_PENDING.payDate=this.value" style="font-size:.75rem"></label>'
+    +(miss?'<span style="color:var(--red)">⚠ '+miss+' مستخلص ناقصه مشروع أو بند</span>':'')+'</div>'
+    +'<div class="mx-scroll" style="overflow:auto;flex:1"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr><th></th><th>رقم المستند</th><th>المشروع</th><th>كود العقد</th><th>البند</th><th>قبل الخصم</th><th>التأمين</th><th>ملاحظات</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+    +'<div style="display:flex;gap:8px;margin-top:12px"><button class="form-btn form-btn-green" onclick="_mxSave()"'+(on.length&&!miss?'':' disabled')+'>✅ سجّل '+on.length+' مستخلص</button><button class="form-btn" onclick="_mxClose()" style="background:var(--card);color:var(--text);border:1px solid var(--border)">إلغاء</button></div></div>';
+  if(!m){m=document.createElement('div');m.id='mxModal';m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';document.body.appendChild(m);}
+  m.innerHTML=html;if(keep){var s2=m.querySelector('.mx-scroll');if(s2)s2.scrollTop=sy;}
+}
+function _mxSave(){
+  var P=_MX_PENDING;if(!P)return;var on=P.certs.filter(function(r){return r.on;});
+  if(!on.length||on.some(function(r){return !r.project||!r.item;}))return;
+  var seen={};_INVOICES_DATA.forEach(function(d){if(d.docNo)seen[d.docNo]=1;});
+  var sess=window._CURRENT_SESSION||{};var who=sess.name||sess.username||'PDF';var base=Date.now();var n=0,nc=0,maps={};
+  on.forEach(function(r){var c=r.c;if(c.docNo&&seen[c.docNo])return;if(c.docNo)seen[c.docNo]=1;nc++;
+    _mxSplit(c,r.item,r.amount).forEach(function(s){
+      var name=s.item==='أخرى'?('أخرى — '+(_mxCodeKey(c)||c.code||'بدون كود')):s.item;
+      var row={id:base+(n++),project:r.project,item:name,unit:'مستخلص',unitPrice:s.amount,execQty:1,execPct:100,total:s.amount,status:'قيد المراجعة',
+        date:c.date||new Date().toLocaleDateString('ar-EG'),user:who,ts:new Date().toISOString(),src:'pdf',docNo:c.docNo||'',certNo:c.certNo||'',
+        contractCode:c.code||'',month:_mxMonth(c.date),file:P.fname};
+      if(P.payDate)row.payDate=P.payDate;
+      if(r.item==='*'||s.amount!==r.amount)row.certTotal=r.amount;
+      if(r.net!=null){row.certNet=r.net;row.certRetention=r.retention;}
+      _INVOICES_DATA.unshift(row);});
+    var key=_mxCodeKey(c);if(key&&r.item!==r.auto&&r.item!=='أخرى')maps[key]=r.item;});
+  _saveInvoicesData();
+  Object.keys(maps).forEach(function(k){_MX_CODEMAP[k]=maps[k];_DB.ref('invoices_codemap/'+k).set(maps[k]).catch(function(e){_fbErr('invoices_codemap',e);});});
+  try{addChangelog('المستخلصات — رفع '+nc+' مستخلص من PDF ('+P.fname+')');}catch(e){}
+  _mxClose();renderInvoices();_mxNotice(true,'✅ اتسجّل '+nc+' مستخلص ('+n+' سطر على البنود) — قيد المراجعة');
+}
+// جدول التكلفة الفعلية لكل بند من المستخلصات (من غير المرفوض)
+function _mxItemCostHtml(){
+  var mon=window._MX_MON||'';var months={};
+  _INVOICES_DATA.forEach(function(d){if(d.month)months[d.month]=1;});
+  var rows=_INVOICES_DATA.filter(function(d){return d.status!=='مرفوض'&&(!mon||d.month===mon);});
+  if(!rows.length&&!Object.keys(months).length)return '';
+  var byP={},cols={};rows.forEach(function(d){var it=_STD_PKGS.indexOf(d.item)>=0?d.item:'أخرى';cols[it]=1;
+    var p=byP[d.project]||(byP[d.project]={t:0});p[it]=(p[it]||0)+(d.total||0);p.t+=(d.total||0);});
+  var cl=_STD_PKGS.filter(function(n){return cols[n];});if(cols['أخرى'])cl.push('أخرى');
+  var tot={t:0};var body=Object.keys(byP).sort(function(a,b){return byP[b].t-byP[a].t;}).map(function(pc){var p=byP[pc];tot.t+=p.t;
+    return '<tr><td><b style="color:var(--accent2)">'+_hubEsc(_mxProjName(pc)||pc)+'</b> <span style="font-size:.66rem;color:var(--muted)">'+_hubEsc(pc)+'</span></td>'
+      +cl.map(function(k){tot[k]=(tot[k]||0)+(p[k]||0);return '<td style="text-align:center">'+(p[k]?_mxFmt(p[k]):'')+'</td>';}).join('')
+      +'<td style="text-align:center;font-weight:700">'+_mxFmt(p.t)+'</td></tr>';}).join('');
+  var mo='<option value="">كل الشهور</option>'+Object.keys(months).sort().reverse().map(function(m){return '<option value="'+m+'"'+(m===mon?' selected':'')+'>'+m+'</option>';}).join('');
+  return '<div class="section-title" style="margin-top:12px;flex-wrap:wrap;gap:8px"><span>💵 التكلفة الفعلية للبنود من المستخلصات (قبل خصم التأمين)</span>'
+    +'<select onchange="window._MX_MON=this.value;renderInvoices()" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-family:Cairo,sans-serif;font-size:.78rem;margin-right:10px">'+mo+'</select></div>'
+    +(body?'<div class="chart-card" style="margin-bottom:16px"><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr><th>المشروع</th>'+cl.map(function(k){return '<th>'+_hubEsc(k)+'</th>';}).join('')+'<th>الإجمالي</th></tr></thead><tbody>'+body
+      +'<tr style="border-top:2px solid var(--border);font-weight:700"><td>الإجمالي</td>'+cl.map(function(k){return '<td style="text-align:center">'+_mxFmt(tot[k]||0)+'</td>';}).join('')+'<td style="text-align:center;color:var(--accent2)">'+_mxFmt(tot.t)+'</td></tr></tbody></table></div></div>'
+      :'<div style="color:var(--muted);font-size:.8rem;margin-bottom:12px">مفيش مستخلصات في الشهر ده.</div>');
+}
+
 function renderInvoices(){
   _initInvoicesListener();
   const role=window._CURRENT_ROLE||'viewer';const _bri=_getBaseRole(role);
@@ -5818,7 +6013,7 @@ function renderInvoices(){
   let projSummary='';
   Object.entries(byProj).forEach(([pk,v])=>{
     projSummary+='<div style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 16px;min-width:220px;flex:1">'+
-      '<div style="font-weight:700;font-size:.88rem;margin-bottom:4px;color:var(--accent2)">'+(ACTIVE_NAMES[pk]||pk)+' <span style="font-size:.72rem;color:var(--muted)">('+pk+')</span></div>'+
+      '<div style="font-weight:700;font-size:.88rem;margin-bottom:4px;color:var(--accent2)">'+_hubEsc(_mxProjName(pk)||pk)+' <span style="font-size:.72rem;color:var(--muted)">('+pk+')</span></div>'+
       '<div style="font-size:.78rem;color:var(--muted)">مستخلصات: '+v.count+' | إجمالي التنفيذ: '+v.total.toLocaleString()+' جم</div>'+
       '<div style="font-size:.82rem;color:var(--green);font-weight:700;margin-top:4px">معتمد: '+v.approved.toLocaleString()+' جم</div>'+
     '</div>';
@@ -5836,8 +6031,8 @@ function renderInvoices(){
     rows+='<tr id="invRow_'+d.id+'" style="'+bg+'">'+
       '<td style="padding:8px 10px;color:var(--muted);text-align:center;font-size:.75rem">'+(i+1)+'</td>'+
       '<td style="padding:8px 10px;white-space:nowrap">'+d.date+'</td>'+
-      '<td style="padding:8px 10px"><b style="color:var(--accent2)">'+d.project+'</b><br><span style="font-size:.68rem;color:var(--muted)">'+(ACTIVE_NAMES[d.project]||'')+'</span></td>'+
-      '<td style="padding:8px 10px;font-weight:600;color:var(--text)">'+(d.item||'—')+'</td>'+
+      '<td style="padding:8px 10px"><b style="color:var(--accent2)">'+_hubEsc(d.project)+'</b><br><span style="font-size:.68rem;color:var(--muted)">'+_hubEsc(_mxProjName(d.project))+'</span></td>'+
+      '<td style="padding:8px 10px;font-weight:600;color:var(--text)">'+_hubEsc(d.item||'—')+(d.docNo?'<br><span style="font-size:.66rem;color:var(--muted);font-weight:400">📄 '+_hubEsc(d.docNo)+(d.contractCode?' · '+_hubEsc(d.contractCode):'')+(d.payDate?' · صرف '+_hubEsc(d.payDate):'')+'</span>':'')+'</td>'+
       '<td style="padding:8px 10px;text-align:center"><span style="background:rgba(99,102,241,.15);color:var(--accent2);padding:2px 8px;border-radius:8px;font-size:.78rem">'+(d.unit||'—')+'</span></td>'+
       '<td style="padding:8px 10px;text-align:center">'+unitPx.toLocaleString()+' جم</td>'+
       '<td style="padding:8px 10px;text-align:center">'+qty.toLocaleString()+'</td>'+
@@ -5884,9 +6079,12 @@ function renderInvoices(){
       '<div style="margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">'+
         '<label style="font-size:.78rem;color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:6px 14px">📥 رفع من Excel <input type="file" id="invExcelFile" accept=".xlsx,.xls,.csv" style="display:none" onchange="uploadInvoicesExcel()"></label>'+
         '<span style="font-size:.68rem;color:var(--muted)">الأعمدة: المشروع، الوحدة، سعر الوحدة، الكمية المنفذة، نسبة التنفيذ، الحالة</span>'+
+        '<label style="font-size:.78rem;color:var(--accent2);cursor:pointer;display:inline-flex;align-items:center;gap:6px;background:rgba(99,102,241,.12);border:1px solid rgba(99,102,241,.35);border-radius:8px;padding:6px 14px;font-weight:700">📄 رفع مستخلصات PDF <input type="file" id="invPdfFile" accept=".pdf,application/pdf" style="display:none" onchange="uploadInvoicesPdf()"></label>'+
+        '<span style="font-size:.68rem;color:var(--muted)">ملف المستخلصات من السيستم: بيطلع المشروع والبند والقيمة قبل خصم التأمين، وتراجعهم قبل الحفظ</span>'+
       '</div>'+
     '</div>':'')+
 
+    _mxItemCostHtml()+
     (Object.keys(byProj).length?
     '<div class="section-title" style="margin-top:12px">📊 ملخص المستخلصات لكل مشروع</div>'+
     '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px">'+projSummary+'</div>':'')+
@@ -5907,10 +6105,10 @@ function renderInvoices(){
 }
 function exportInvoicesExcel(){
   if(!_INVOICES_DATA.length){alert('لا توجد مستخلصات للتصدير');return;}
-  const header=['#','التاريخ','المشروع','البند','الوحدة','سعر الوحدة (جم)','الكمية المنفذة','نسبة التنفيذ %','إجمالي التنفيذ (جم)','الحالة','المسجّل'];
+  const header=['#','التاريخ','المشروع','البند','الوحدة','سعر الوحدة (جم)','الكمية المنفذة','نسبة التنفيذ %','إجمالي التنفيذ (جم)','الحالة','المسجّل','رقم المستند','كود العقد','تاريخ الصرف'];
   const rows=_INVOICES_DATA.map((d,i)=>{
     const total=Math.round((d.unitPrice||0)*(d.execQty||0)*(d.execPct||0)/100);
-    return[i+1,d.dateISO||d.date||'',d.project||'',d.item||'',d.unit||'',d.unitPrice||0,d.execQty||0,d.execPct||0,total,d.status||'',d.user||''];
+    return[i+1,d.dateISO||d.date||'',d.project||'',d.item||'',d.unit||'',d.unitPrice||0,d.execQty||0,d.execPct||0,total,d.status||'',d.user||'',d.docNo||'',d.contractCode||'',d.payDate||''];
   });
   const ws=XLSX.utils.aoa_to_sheet([header,...rows]);
   ws['!cols']=[{wch:4},{wch:12},{wch:14},{wch:22},{wch:8},{wch:14},{wch:10},{wch:10},{wch:16},{wch:14},{wch:14}];
