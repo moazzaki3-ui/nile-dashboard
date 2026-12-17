@@ -11125,7 +11125,8 @@ function _qAddPkg(code){
 }
 function _qMe(){var s=window._CURRENT_SESSION||{};return s.username||'';}
 function _qNewPkg(n,p,note){var me=_qMe();var o={n:n,p:p||0,note:note||''};if(me){o.by=me;o.at=new Date().toISOString();}return o;}
-function _qCanDelPkg(pk){if(!pk||!_qCanEdit())return false;if(window._CURRENT_ROLE==='admin')return true;var me=_qMe();return !!(me&&pk.by&&pk.by===me);}
+var _Q_DEL_ALL=true; // r11b: trial run, Moaz: everyone who edits deletes any item; set false to go back to own-items-only
+function _qCanDelPkg(pk){if(!pk||!_qCanEdit())return false;if(_Q_DEL_ALL||window._CURRENT_ROLE==='admin')return true;var me=_qMe();return !!(me&&pk.by&&pk.by===me);}
 function _qSetPkgNote(code,idx,v){
   if(!_qCanEdit())return;
   var upd=_qUpd(code);var pk=upd.packages[idx];if(!pk)return;
