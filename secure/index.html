@@ -5794,6 +5794,8 @@ function saveInvoiceEdit(id){
 // ============ r13: رفع مستخلصات PDF ============
 // بيقرا ملف المستخلصات (PDF من السيستم) جوه المتصفح، ويطلع لكل مستخلص: المشروع (رقم القطعة + المنطقة)،
 // كود العقد، وقيمة الأعمال الحالية قبل خصم التأمين، ويقسمها على بنود القايمة الموحدة. مفيش حاجة بتتحفظ قبل شاشة المراجعة.
+// بنود تكلفة زيادة على قايمة الإنجاز الموحدة (معاذ، 17 ديسمبر)
+var _MX_EXTRA=['الإحلال','تركيب أبواب','صب جراج'];function _mxItems(){return _STD_PKGS.concat(_MX_EXTRA);}
 var _MX_PENDING=null,_MX_CODEMAP={},_mxMapInit=false;
 function _mxNum(s){s=String(s).replace(/[٠-٩]/g,function(c){return '٠١٢٣٤٥٦٧٨٩'.indexOf(c);}).replace(/[۰-۹]/g,function(c){return '۰۱۲۳۴۵۶۷۸۹'.indexOf(c);});
   s=s.replace(/[٬\s]/g,'').replace(/[,٫]/g,'.');var neg=false;if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1);}
@@ -5845,9 +5847,9 @@ async function _mxParsePdf(pdfjs,data){
   return certs;
 }
 // تحديد البند: من كود العقد الأول، ولو مش واضح من كلام السطور. '*' = بياض بيتقسم سطر سطر
-var _MX_CODE_RULES=[[/EL?EV|ELEVA|ELEVE/i,'الاسانسير'],[/MARBL/i,'رخام'],[/ELEC|ELCE/i,'كهرباء'],[/BUILD/i,'مباني'],[/PLUM/i,'سباكة'],
-  [/AL[OU]M|ALUMIN/i,'الوميتال'],[/STONE/i,'حجر'],[/PLA?S+T|PLSS/i,'*'],[/CONC|STRUCT/i,'خرسانات'],[/INSUL|ROOF/i,'عزل السطح'],[/CRYST|KRIT|KRET/i,'كريتال'],[/EARTH|EXCAV/i,'الاعمال الترابية']];
-var _MX_TEXT_RULES=[[/مʸعʙ|مصعد|اسانʛʽʶ|اسانسير/,'الاسانسير'],[/رخام/,'رخام'],[/ؗهȃʛاء|كهرباء/,'كهرباء'],[/مॼاني|مॼانى|مباني|مبانى/,'مباني'],
+var _MX_CODE_RULES=[[/DOOR/i,'تركيب أبواب'],[/GARAG/i,'صب جراج'],[/REPLAC|EHLAL|IHLAL/i,'الإحلال'],[/EL?EV|ELEVA|ELEVE/i,'الاسانسير'],[/MARBL/i,'رخام'],[/ELEC|ELCE/i,'كهرباء'],[/BUILD/i,'مباني'],[/PLUM/i,'سباكة'],
+  [/AL[OU]M|ALUMIN/i,'الوميتال'],[/STONE/i,'حجر'],[/PLA?S+T|PLSS/i,'*'],[/CONC|STRUCT/i,'خرسانات'],[/INSUL|ROOF/i,'عزل السطح'],[/CRYST|KRIT|KRET/i,'كريتال'],[/EARTH|EXCAV|DIG/i,'الاعمال الترابية']];
+var _MX_TEXT_RULES=[[/جراج/,'صب جراج'],[/احلال|إحلال/,'الإحلال'],[/ابʨاب|أبʨاب|ابواب|أبواب/,'تركيب أبواب'],[/حفر|ردم/,'الاعمال الترابية'],[/مʸعʙ|مصعد|اسانʛʽʶ|اسانسير/,'الاسانسير'],[/رخام/,'رخام'],[/ؗهȃʛاء|كهرباء/,'كهرباء'],[/مॼاني|مॼانى|مباني|مبانى/,'مباني'],
   [/سॼاكة|سباكة/,'سباكة'],[/الʨمʱʽال|وميتال|ومنيوم/,'الوميتال'],[/حʛʳ|حجر/,'حجر'],[/بॽاض|بياض/,'*'],[/ʛʵسان|خرسان/,'خرسانات'],[/كريتال/,'كريتال'],[/عزل/,'عزل السطح']];
 function _mxCodeKey(c){var z=String(c.code||'');var pz=(c.plot||'')+(c.zone||'');if(pz)z=z.replace(new RegExp(pz,'ig'),'');return z.replace(/[^A-Za-z]/g,'').toUpperCase();}
 function _mxPlasterItem(t){t=String(t||'');
@@ -5907,7 +5909,7 @@ function _mxReview(certs,fname){
   _mxDraw();
 }
 function _mxItemOpts(sel){var o='<option value="">— اختار البند —</option><option value="*"'+(sel==='*'?' selected':'')+'>بياض (يتقسم داخلي/خارجي/منور وسلم من السطور)</option>';
-  _STD_PKGS.forEach(function(n){o+='<option value="'+_hubEsc(n)+'"'+(sel===n?' selected':'')+'>'+_hubEsc(n)+'</option>';});
+  _mxItems().forEach(function(n){o+='<option value="'+_hubEsc(n)+'"'+(sel===n?' selected':'')+'>'+_hubEsc(n)+'</option>';});
   o+='<option value="أخرى"'+(sel==='أخرى'?' selected':'')+'>أخرى</option>';return o;}
 function _mxProjOpts(sel){var ps=PROJECTS.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),'en',{numeric:true});});
   var o='<option value="">— اختار المشروع —</option>';ps.forEach(function(p){o+='<option value="'+_hubEsc(p.code)+'"'+(sel===p.code?' selected':'')+'>'+_hubEsc(p.name)+' ('+_hubEsc(p.code)+')</option>';});return o;}
@@ -5971,9 +5973,9 @@ function _mxItemCostHtml(){
   _INVOICES_DATA.forEach(function(d){if(d.month)months[d.month]=1;});
   var rows=_INVOICES_DATA.filter(function(d){return d.status!=='مرفوض'&&(!mon||d.month===mon);});
   if(!rows.length&&!Object.keys(months).length)return '';
-  var byP={},cols={};rows.forEach(function(d){var it=_STD_PKGS.indexOf(d.item)>=0?d.item:'أخرى';cols[it]=1;
+  var byP={},cols={};rows.forEach(function(d){var it=_mxItems().indexOf(d.item)>=0?d.item:'أخرى';cols[it]=1;
     var p=byP[d.project]||(byP[d.project]={t:0});p[it]=(p[it]||0)+(d.total||0);p.t+=(d.total||0);});
-  var cl=_STD_PKGS.filter(function(n){return cols[n];});if(cols['أخرى'])cl.push('أخرى');
+  var cl=_mxItems().filter(function(n){return cols[n];});if(cols['أخرى'])cl.push('أخرى');
   var tot={t:0};var body=Object.keys(byP).sort(function(a,b){return byP[b].t-byP[a].t;}).map(function(pc){var p=byP[pc];tot.t+=p.t;
     return '<tr><td><b style="color:var(--accent2)">'+_hubEsc(_mxProjName(pc)||pc)+'</b> <span style="font-size:.66rem;color:var(--muted)">'+_hubEsc(pc)+'</span></td>'
       +cl.map(function(k){tot[k]=(tot[k]||0)+(p[k]||0);return '<td style="text-align:center">'+(p[k]?_mxFmt(p[k]):'')+'</td>';}).join('')
