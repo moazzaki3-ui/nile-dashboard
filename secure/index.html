@@ -312,6 +312,7 @@ header .sub{font-size:.72rem;color:#a5b4fc;margin-top:1px}
     <div class="kpi yellow"><div class="kpi-val" style="color:var(--yellow)">4</div><div class="kpi-lbl">تشطيب وجهات</div><div class="kpi-sub">98A · 52L · 226J · 160J</div></div>
     <div class="kpi orange"><div class="kpi-val" style="color:var(--orange)">7</div><div class="kpi-lbl">تشطيب داخلي</div><div class="kpi-sub">117A · 59A · 33I · 58C · 122K · 145A · 53A</div></div>
   </div>
+  <div id="stdPkgBar"></div>
   <div class="update-grid" id="updateGrid"></div>
 </div>
 
@@ -1909,6 +1910,7 @@ function renderUpdates(){
   UPDATES.forEach(u=>{updMap[u.code]=u;});
 
   try{_renderUpdKpis(execProjects,updMap);}catch(e){}
+  try{var _sb=document.getElementById('stdPkgBar');if(_sb)_sb.innerHTML=_stdBarHtml();}catch(e){}
   document.getElementById('updateGrid').innerHTML=execProjects.map(proj=>{
     const code=proj.code;
     const u=updMap[code];
@@ -11080,7 +11082,76 @@ function _qUpd(code){
   var upd=UPDATES.find(function(u){return u.code===code;});
   if(!upd){UPDATES.push({code:code,status:proj?proj.status:'',pct:proj?proj.pct||0:0,packages:[],last_updated:todayAr()});upd=UPDATES[UPDATES.length-1];}
   if(!upd.packages)upd.packages=[];
+  if(!upd.packages.length&&proj&&_STD_EXEC.indexOf(proj.status)>=0)upd.packages=_STD_PKGS.map(function(n){return {n:n,p:0,note:''};}); // r12: new execution projects start with the standard list
   return upd;
+}
+var _STD_PKGS=['خرسانات','مباني','بياض داخلي','بياض خارجي','بياض المنور و السلم','حجر','رخام','الوميتال','سباكة','كريتال','الاسانسير','عزل السطح','الاعمال الترابية','كهرباء'];
+var _STD_EXEC=['جارى اعمال الهيكل','جارى تشطيب الوجهات','جارى التشطيب الداخلي'];
+function _stdNorm(s){return String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();}
+var _STD_RULES=[[/سباك|صحي/,'سباكة'],[/منور|سلم/,'بياض المنور و السلم'],[/خارج|واجه/,'بياض خارجي'],[/تراب|ردم|حفر/,'الاعمال الترابية'],[/عزل.*سطح|سطح.*عزل/,'عزل السطح'],[/اسانسير|مصعد/,'الاسانسير'],[/ومنيوم|وميتال/,'الوميتال'],[/كريتال/,'كريتال'],[/رخام/,'رخام'],[/حجر/,'حجر'],[/خرسان|هيكل/,'خرسانات'],[/مباني/,'مباني'],[/كهرب/,'كهرباء'],[/بياض|مصيص|محاره|تشطيب/,'بياض داخلي']];
+function _stdMapName(n){var s=_stdNorm(n);for(var i=0;i<_STD_PKGS.length;i++)if(_stdNorm(_STD_PKGS[i])===s)return _STD_PKGS[i];
+  for(var j=0;j<_STD_RULES.length;j++)if(_STD_RULES[j][0].test(s))return _STD_RULES[j][1];return null;}
+function _stdPlan(){
+  var out=[];
+  PROJECTS.filter(function(p){return _STD_EXEC.indexOf(p.status)>=0;}).forEach(function(p){
+    var u=UPDATES.find(function(x){return x.code===p.code;});var old=(u&&u.packages)||[];
+    var g={},dropped=[];old.forEach(function(k){var m=_stdMapName(k.n);if(m)(g[m]=g[m]||[]).push(k);else dropped.push(k);});
+    var pk=_STD_PKGS.map(function(n){var a=g[n]||[];if(!a.length)return {n:n,p:0,note:''};
+      var s=0;a.forEach(function(k){s+=(+k.p||0);});var ex=a.find(function(k){return k.n===n;});
+      var o={n:n,p:Math.round(s/a.length),note:a.map(function(k){return k.note||'';}).filter(Boolean).join(' / ')};
+      if(ex&&ex.by){o.by=ex.by;if(ex.at)o.at=ex.at;}o.from=a.map(function(k){return k.n;});return o;});
+    var s2=0;pk.forEach(function(k){s2+=k.p;});
+    var same=old.length===pk.length&&old.every(function(k,i){return k.n===pk[i].n&&(+k.p||0)===pk[i].p;});
+    out.push({code:p.code,name:p.name,oldPct:u&&u.pct!=null?u.pct:(p.pct||0),newPct:Math.round(s2/pk.length),pk:pk,dropped:dropped,merged:pk.filter(function(k){return k.from&&(k.from.length>1||k.from[0]!==k.n);}),same:same});
+  });
+  return out;
+}
+function _stdBarHtml(){
+  if(window._CURRENT_ROLE!=='admin')return '';
+  return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 12px"><button class="q-chip" onclick="_stdPreview()">📋 تثبيت قايمة البنود الموحدة على المشاريع تحت الإنشاء</button>'
+    +'<button class="q-chip" onclick="_stdUndo()" title="يرجّع البنود والنسب زي ما كانت قبل آخر تثبيت">↩ رجّع البنود القديمة</button></div>';
+}
+function _stdClose(){var m=document.getElementById('stdModal');if(m)m.remove();}
+function _stdPreview(){
+  if(window._CURRENT_ROLE!=='admin')return;
+  var plan=_stdPlan();var todo=plan.filter(function(r){return !r.same;});
+  var rows=plan.map(function(r){
+    var mg=r.merged.map(function(k){return _hubEsc(k.n)+' ← '+k.from.map(_hubEsc).join(' + ')+' ('+k.p+'%)';}).join('<br>');
+    return '<tr'+(r.same?' style="opacity:.5"':'')+'><td><b>'+_hubEsc(r.code)+'</b></td><td style="text-align:center">'+r.oldPct+'% ← '+r.newPct+'%</td>'
+      +'<td style="font-size:.7rem">'+(mg||'—')+'</td><td style="font-size:.7rem;color:var(--red)">'+(r.dropped.length?r.dropped.map(function(k){return _hubEsc(k.n)+' ('+(+k.p||0)+'%)';}).join('، '):'—')+'</td></tr>';}).join('');
+  var m=document.createElement('div');m.id='stdModal';
+  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+  m.innerHTML='<div class="card" style="max-width:980px;width:100%;max-height:88vh;overflow:auto;padding:16px;background:var(--card,#1e293b)">'
+    +'<div class="section-title" style="margin-bottom:6px">📋 معاينة قايمة البنود الموحدة — '+todo.length+' من '+plan.length+' مشروع هيتغير</div>'
+    +'<div style="font-size:.76rem;color:var(--muted);margin-bottom:8px">كل مشروع تحت الإنشاء هياخد الـ '+_STD_PKGS.length+' بند دول بالترتيب: '+_STD_PKGS.map(_hubEsc).join('، ')
+    +'.<br>البند القديم اللي ليه مقابل بتتنقل نسبته، ولو كذا بند قديم راحوا لنفس البند بياخد متوسطهم. البنود اللي ملهاش مقابل (العمود الأحمر) بتتشال. الإنجاز الكلي بيتحسب من متوسط البنود، فالبنود الجديدة اللي بـ 0% بتنزّل النسبة لحد ما تعدّلها.<br>قبل التغيير بتتحفظ نسخة من البنود القديمة، وتقدر ترجّعها بزرار ↩.</div>'
+    +'<div style="overflow-x:auto"><table class="project-table"><thead><tr><th>المشروع</th><th>الإنجاز الكلي</th><th>اتنقلت من</th><th>هتتشال</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+    +'<div style="display:flex;gap:8px;margin-top:12px"><button class="q-chip on" onclick="_stdApply()"'+(todo.length?'':' disabled')+'>✓ ثبّت القايمة على '+todo.length+' مشروع</button><button class="q-chip" onclick="_stdClose()">إلغاء</button></div></div>';
+  document.body.appendChild(m);
+}
+function _stdApply(){
+  if(window._CURRENT_ROLE!=='admin')return;
+  var plan=_stdPlan().filter(function(r){return !r.same;});if(!plan.length){_stdClose();return;}
+  var snap={ts:new Date().toISOString(),by:(window._CURRENT_SESSION||{}).username||'',items:{}};
+  plan.forEach(function(r){var u=UPDATES.find(function(x){return x.code===r.code;});snap.items[r.code]={pct:u&&u.pct!=null?u.pct:null,packages:JSON.parse(JSON.stringify((u&&u.packages)||[]))};});
+  try{localStorage.setItem('nile_std_pkgs_backup',JSON.stringify(snap));}catch(e){}
+  _DB.ref('backups/std_pkgs_last').set(snap).then(function(){
+    _DB.ref('backups/std_pkgs_hist').push(snap).catch(function(){});
+    plan.forEach(function(r){var u=_qUpd(r.code);u.packages=r.pk.map(function(k){var o={n:k.n,p:k.p,note:k.note||''};if(k.by){o.by=k.by;if(k.at)o.at=k.at;}return o;});_qSyncPct(r.code);u.last_updated=todayAr();});
+    _stdClose();
+    _qDone(plan[0].code,'تثبيت قايمة البنود الموحدة على '+plan.length+' مشروع تحت الإنشاء');
+  }).catch(function(e){_fbErr('backups',e);alert('النسخة الاحتياطية متحفظتش، فمحصلش أي تغيير.');});
+}
+function _stdUndo(){
+  if(window._CURRENT_ROLE!=='admin')return;
+  _DB.ref('backups/std_pkgs_last').once('value').then(function(s){
+    var snap=s.val();if(!snap){try{snap=JSON.parse(localStorage.getItem('nile_std_pkgs_backup')||'null');}catch(e){}}
+    if(!snap||!snap.items){alert('مفيش نسخة قديمة محفوظة.');return;}
+    var codes=Object.keys(snap.items);
+    if(!confirm('ترجّع البنود والنسب زي ما كانت يوم '+String(snap.ts||'').slice(0,10)+' لـ '+codes.length+' مشروع؟ أي تعديل على بنودهم بعد التثبيت هيضيع.'))return;
+    codes.forEach(function(c){var it=snap.items[c];var u=_qUpd(c);u.packages=it.packages||[];if(it.pct!=null){u.pct=it.pct;var p=PROJECTS.find(function(x){return x.code===c;});if(p)p.pct=it.pct;}u.last_updated=todayAr();});
+    _qDone(codes[0],'رجوع البنود القديمة لـ '+codes.length+' مشروع');
+  });
 }
 function _qDone(code,msg){
   refreshAll();saveToStorage();
