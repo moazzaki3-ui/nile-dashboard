@@ -6300,7 +6300,9 @@ function _licInit(){if(_LIC_INIT)return;_LIC_INIT=true;try{var c=JSON.parse(loca
     var el=document.getElementById('tab-lic');if(el&&!el.classList.contains('hidden'))renderLic();},function(e){_fbErr('lic_drawings',e);});}
 function _licCanEdit(){var b=_getBaseRole(window._CURRENT_ROLE||'viewer');return b==='admin'||b==='editor'||b==='engineer';}
 function _licNorm(s){return _mxDig?_mxDig(String(s||'')).toUpperCase().replace(/[\s\-_]+/g,''):String(s||'').toUpperCase().replace(/[\s\-_]+/g,'');}
-function _licSet(sec){var st=_LIC_SECS[sec].st;return PROJECTS.filter(function(p){return p.status===st;}).sort(function(a,b){return String(a.name).localeCompare(String(b.name),'en',{numeric:true});});}
+function _licSet(sec){var st=_LIC_SECS[sec].st;var R=_LIC[sec]||{};var L=PROJECTS.filter(function(p){return p.status===st||(R[p.code]&&R[p.code].extra);});
+  Object.keys(R).forEach(function(k){var r=R[k];if(r&&r.custom)L.push({code:k,name:r.name||k,loc:r.loc||'',status:'مضافة يدوي',custom:true});});
+  return L.sort(function(a,b){return String(a.name).localeCompare(String(b.name),'en',{numeric:true});});}
 function _licStats(sec){var L=_licSet(sec);var d=L.filter(function(p){var r=_LIC[sec][p.code];return r&&r.done;}).length;return {n:L.length,done:d,rem:L.length-d,pct:L.length?Math.round(d/L.length*100):0};}
 function renderLic(){var el=document.getElementById('tab-lic');if(!el)return;_licInit();
   var sec=_LIC_SEC,F=_LIC_F,can=_licCanEdit();var L=_licSet(sec);var S=_licStats(sec);
@@ -6309,7 +6311,7 @@ function renderLic(){var el=document.getElementById('tab-lic');if(!el)return;_li
   var tabs=Object.keys(_LIC_SECS).map(function(k){var s=_licStats(k);return '<button class="q-chip'+(k===sec?' on':'')+'" onclick="_LIC_SEC=\''+k+'\';_LIC_PEND=null;renderLic()">'+_LIC_SECS[k].t+' <b>'+s.done+'/'+s.n+'</b></button>';}).join('');
   var zrows=Object.keys(zones).sort().map(function(z){var o=zones[z];return '<tr style="cursor:pointer" onclick="_LIC_F.zone=\''+_tkEsc(z).replace(/'/g,'')+'\';renderLic()"><td>'+_tkEsc(z)+'</td><td style="text-align:center">'+o.n+'</td><td style="text-align:center;color:var(--green)">'+o.d+'</td><td style="text-align:center;color:var(--yellow);font-weight:700">'+(o.n-o.d)+'</td><td style="min-width:110px">'+_tkBar(o.n?o.d/o.n*100:0,'var(--green)')+'</td></tr>';}).join('');
   var rows=view.map(function(p,i){var r=_LIC[sec][p.code]||{};var c=p.code;
-    return '<tr><td style="text-align:center;color:var(--muted);font-size:.72rem">'+(i+1)+'</td><td><b>'+_tkEsc(p.name)+'</b> <span style="font-size:.68rem;color:var(--muted)">'+_tkEsc(c)+'</span></td><td style="font-size:.74rem">'+_tkEsc(p.loc||'—')+'</td>'
+    return '<tr><td style="text-align:center;color:var(--muted);font-size:.72rem">'+(i+1)+'</td><td><b>'+_tkEsc(p.name)+'</b> <span style="font-size:.68rem;color:var(--muted)">'+(p.custom?'مضافة يدوي':_tkEsc(c))+(r.extra?' · '+_tkEsc(p.status):'')+'</span>'+(p.custom&&can?' <button class="q-chip" style="color:var(--red);padding:0 6px" title="شيل القطعة دي من القايمة" onclick="_licDelCustom(\''+c+'\')">🗑</button>':'')+'</td><td style="font-size:.74rem">'+_tkEsc(p.loc||'—')+'</td>'
       +'<td style="text-align:center;font-weight:700;font-size:.76rem;color:'+(r.done?'var(--green)':'var(--yellow)')+'">'+(r.done?'✅ خلصت':'⏳ متبقية')+'</td>'
       +(sec==='roof'?'<td style="text-align:center">'+(can?'<select onchange="_licType(\''+c+'\',this.value)" style="font-size:.74rem"><option value="">—</option><option'+(r.type==='روف'?' selected':'')+'>روف</option><option'+(r.type==='دور رابع'?' selected':'')+'>دور رابع</option></select>':_tkEsc(r.type||'—'))+'</td>':'')
       +'<td style="font-size:.72rem;white-space:nowrap">'+_tkEsc(r.done?String(r.at||'').slice(0,10):'')+'</td><td style="font-size:.72rem">'+_tkEsc(r.done?_tkName(r.by):'')+'</td>'
@@ -6321,7 +6323,9 @@ function renderLic(){var el=document.getElementById('tab-lic');if(!el)return;_li
     +(P.add.length?'<div style="margin-top:4px;color:var(--green)">'+P.add.map(function(p){return _tkEsc(p.name);}).join('، ')+'</div>':'')
     +(P.other.length?'<div style="margin-top:4px;color:var(--yellow)">مش في القايمة دي: '+P.other.map(function(x){return _tkEsc(x.name)+' ('+_tkEsc(x.status)+')';}).join('، ')+'</div>':'')
     +(P.miss.length?'<div style="margin-top:4px;color:var(--red)">مش لاقيهم في المشاريع: '+P.miss.map(_tkEsc).join('، ')+'</div>':'')
-    +(P.add.length?'<div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap">'+(sec==='roof'?'<label style="font-size:.76rem">النوع <select id="licBulkType"><option value="">—</option><option>روف</option><option>دور رابع</option></select></label>':'')+'<button class="form-btn form-btn-green" onclick="_licApply()">✅ علّم '+P.add.length+' قطعة خلصت</button><button class="q-chip" onclick="_LIC_PEND=null;renderLic()">إلغاء</button></div>':'<div style="margin-top:6px"><button class="q-chip" onclick="_LIC_PEND=null;renderLic()">تمام</button></div>')+'</div>';}
+    +(P.other.length?'<label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-size:.78rem"><input type="checkbox" id="licIncOther"> ضيف '+P.other.length+' قطعة مش في القايمة دي ليها وعلّمهم خلصت ('+P.other.map(function(x){return _tkEsc(x.name);}).join('، ')+')</label>':'')
+    +(P.miss.length?'<label style="display:flex;gap:6px;align-items:center;margin-top:4px;font-size:.78rem"><input type="checkbox" id="licAddMiss"> ضيف '+P.miss.length+' قطعة مش في المشاريع كقطع جديدة وعلّمهم خلصت ('+P.miss.map(_tkEsc).join('، ')+')</label>':'')
+    +(P.add.length||P.other.length||P.miss.length?'<div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap">'+(sec==='roof'?'<label style="font-size:.76rem">النوع <select id="licBulkType"><option value="">—</option><option>روف</option><option>دور رابع</option></select></label>':'')+'<button class="form-btn form-btn-green" onclick="_licApply()">✅ علّم'+(P.add.length?' '+P.add.length+' قطعة':'')+' خلصت</button><button class="q-chip" onclick="_LIC_PEND=null;renderLic()">إلغاء</button></div>':'<div style="margin-top:6px"><button class="q-chip" onclick="_LIC_PEND=null;renderLic()">تمام</button></div>')+'</div>';}
   var fs='background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-family:Cairo,sans-serif;font-size:.78rem;outline:none';
   el.innerHTML='<div class="section-title">📐 رسومات تراخيص</div>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+tabs+'</div>'
@@ -6329,7 +6333,8 @@ function renderLic(){var el=document.getElementById('tab-lic');if(!el)return;_li
     +(can?'<div class="form-section" style="margin-bottom:14px"><h3>📥 القطع اللي خلصت رسوماتها</h3><div style="font-size:.74rem;color:var(--muted);margin-bottom:6px">الصق أسامي القطع (زي 137A, 226J) أو ارفع ملف Excel فيه الأسامي، وهوريك اللي هيتعلّم قبل الحفظ.</div>'
       +'<textarea id="licPaste" rows="3" style="width:100%;font-family:Cairo,sans-serif;font-size:.8rem" placeholder="137A 138A 226J ..."></textarea>'
       +'<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="q-chip on" onclick="_licParse(document.getElementById(\'licPaste\').value)">🔎 راجع الأسامي</button>'
-      +'<label class="q-chip" style="cursor:pointer">📄 ارفع Excel <input type="file" id="licFile" accept=".xlsx,.xls,.csv,.txt" style="display:none" onchange="_licFile(this)"></label></div>'+prev+'</div>':'')
+      +'<label class="q-chip" style="cursor:pointer">📄 ارفع Excel <input type="file" id="licFile" accept=".xlsx,.xls,.csv,.txt" style="display:none" onchange="_licFile(this)"></label></div>'+prev
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;padding-top:10px;border-top:1px dashed var(--border);font-size:.78rem"><b>➕ قطعة مش في المشاريع:</b><input id="licNewName" placeholder="مثلا 231 Andalus" style="width:150px;font-family:Cairo,sans-serif"><input id="licNewZone" placeholder="المنطقة" style="width:110px;font-family:Cairo,sans-serif"><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="licNewDone" checked> رسوماتها خلصت</label><button class="q-chip on" onclick="_licAddCustom()">ضيفها</button></div>'+'</div>':'')
     +'<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start"><div class="chart-card" style="flex:1;min-width:260px;max-width:420px"><div style="font-weight:700;margin-bottom:6px">حسب المنطقة</div><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr><th>المنطقة</th><th>الكل</th><th>خلصت</th><th>متبقي</th><th></th></tr></thead><tbody>'+zrows+'</tbody></table></div>'
     +'<div style="flex:3;min-width:320px"><div class="section-title" style="flex-wrap:wrap;gap:8px;margin-top:0"><span>'+(F.st==='rem'?'⏳ المتبقي':F.st==='done'?'✅ اللي خلصت':'كل القطع')+' ('+view.length+')</span><span style="display:inline-flex;gap:8px;flex-wrap:wrap;margin-right:10px">'
     +'<select style="'+fs+'" onchange="_LIC_F.st=this.value;renderLic()"><option value="">الكل</option><option value="rem"'+(F.st==='rem'?' selected':'')+'>المتبقي</option><option value="done"'+(F.st==='done'?' selected':'')+'>خلصت</option></select>'
@@ -6341,10 +6346,10 @@ function renderLic(){var el=document.getElementById('tab-lic');if(!el)return;_li
 function _licWrite(sec,code,obj){if(obj==null){delete _LIC[sec][code];_DB.ref('lic_drawings/'+sec+'/'+code).remove().then(function(){_fbOk();}).catch(function(e){_fbErr('lic_drawings',e);});return;}
   _LIC[sec][code]=obj;_DB.ref('lic_drawings/'+sec+'/'+code).set(obj).then(function(){_fbOk();}).catch(function(e){_fbErr('lic_drawings',e);});}
 function _licToggle(code){if(!_licCanEdit())return;var sec=_LIC_SEC;var r=Object.assign({},_LIC[sec][code]||{});var p=PROJECTS.find(function(x){return x.code===code;});
-  if(r.done){if(!confirm('ترجّع '+(p?p.name:code)+' لمتبقية؟'))return;r.done=false;delete r.at;delete r.by;}else{r.done=true;r.at=new Date().toISOString();r.by=_tkMe();}
-  _licWrite(sec,code,(r.done||r.note||r.type)?r:null);try{addChangelog('رسومات تراخيص — '+(p?p.name:code)+': '+(r.done?'خلصت':'متبقية'));}catch(e){}renderLic();}
-function _licType(code,v){if(!_licCanEdit())return;var r=Object.assign({},_LIC.roof[code]||{});if(v)r.type=v;else delete r.type;_licWrite('roof',code,(r.done||r.note||r.type)?r:null);}
-function _licNote(code,v){if(!_licCanEdit())return;var sec=_LIC_SEC;var r=Object.assign({},_LIC[sec][code]||{});v=String(v||'').trim();if(v)r.note=v;else delete r.note;_licWrite(sec,code,(r.done||r.note||r.type)?r:null);}
+  if(r.done){if(!confirm('ترجّع '+(p?p.name:(r.name||code))+' لمتبقية؟'))return;r.done=false;delete r.at;delete r.by;}else{r.done=true;r.at=new Date().toISOString();r.by=_tkMe();}
+  _licWrite(sec,code,(r.done||r.note||r.type||r.extra||r.custom)?r:null);try{addChangelog('رسومات تراخيص — '+(p?p.name:code)+': '+(r.done?'خلصت':'متبقية'));}catch(e){}renderLic();}
+function _licType(code,v){if(!_licCanEdit())return;var r=Object.assign({},_LIC.roof[code]||{});if(v)r.type=v;else delete r.type;_licWrite('roof',code,(r.done||r.note||r.type||r.extra||r.custom)?r:null);}
+function _licNote(code,v){if(!_licCanEdit())return;var sec=_LIC_SEC;var r=Object.assign({},_LIC[sec][code]||{});v=String(v||'').trim();if(v)r.note=v;else delete r.note;_licWrite(sec,code,(r.done||r.note||r.type||r.extra||r.custom)?r:null);}
 function _licParse(text){var sec=_LIC_SEC;var t=_mxDig?_mxDig(String(text||'')):String(text||'');
   var toks=[],seen={};var re=/(\d{1,4})\s*[-_]?\s*([A-Za-z])(?![A-Za-z])/g,m;while((m=re.exec(t))){var k=(m[1]+m[2]).toUpperCase();if(!seen[k]){seen[k]=1;toks.push(k);}}
   var idx={};PROJECTS.forEach(function(p){idx[_licNorm(p.name)]=p;});var set={};_licSet(sec).forEach(function(p){set[p.code]=1;});
@@ -6357,9 +6362,13 @@ function _licFile(inp){var f=inp&&inp.files&&inp.files[0];if(!f)return;var rd=ne
     else txt=new TextDecoder('utf-8').decode(new Uint8Array(e.target.result));}catch(ex){alert('مقدرتش أقرا الملف');return;}inp.value='';_licParse(txt);};
   rd.readAsArrayBuffer(f);}
 function _licApply(){if(!_licCanEdit()||!_LIC_PEND)return;var P=_LIC_PEND,sec=P.sec;var ty=sec==='roof'?((document.getElementById('licBulkType')||{}).value||''):'';var now=new Date().toISOString(),me=_tkMe();
-  var up={};P.add.forEach(function(p){var r=Object.assign({},_LIC[sec][p.code]||{});r.done=true;r.at=now;r.by=me;if(ty)r.type=ty;_LIC[sec][p.code]=r;up[p.code]=r;});
+  var up={};var mk=function(code,base){var r=Object.assign({},_LIC[sec][code]||{},base||{});r.done=true;r.at=now;r.by=me;if(ty)r.type=ty;_LIC[sec][code]=r;up[code]=r;};
+  P.add.forEach(function(p){mk(p.code);});var n=P.add.length;
+  if(P.other.length&&(document.getElementById('licIncOther')||{}).checked){P.other.forEach(function(p){mk(p.code,{extra:true});});n+=P.other.length;}
+  if(P.miss.length&&(document.getElementById('licAddMiss')||{}).checked){P.miss.forEach(function(k){var ex=_licFindCustom(sec,k);mk(ex||_licNewKey(),{custom:true,name:k,loc:''});});n+=P.miss.length;}
+  if(!n){_LIC_PEND=null;renderLic();return;}
   _DB.ref('lic_drawings/'+sec).update(up).then(function(){_fbOk();}).catch(function(e){_fbErr('lic_drawings',e);});
-  try{addChangelog('رسومات تراخيص — '+P.add.length+' قطعة خلصت ('+(sec==='roof'?'روف':'تحت الترخيص')+')');}catch(e){}_LIC_PEND=null;var ta=document.getElementById('licPaste');if(ta)ta.value='';renderLic();}
+  try{addChangelog('رسومات تراخيص — '+n+' قطعة خلصت ('+(sec==='roof'?'روف':'تحت الترخيص')+')');}catch(e){}_LIC_PEND=null;var ta=document.getElementById('licPaste');if(ta)ta.value='';renderLic();}
 function _licExport(){if(typeof XLSX==='undefined'){alert('مكتبة Excel ماتحمّلتش، اعمل تحديث للصفحة');return;}var wb=XLSX.utils.book_new();var sum=[['القايمة','الإجمالي','خلصت','المتبقي','النسبة %']];
   Object.keys(_LIC_SECS).forEach(function(sec){var L=_licSet(sec);var H=['#','القطعة','الكود','المنطقة','الرسومات'].concat(sec==='roof'?['الرخصة']:[]).concat(['تاريخ','بواسطة','ملاحظات']);
     var R=L.map(function(p,i){var r=_LIC[sec][p.code]||{};return [i+1,p.name,p.code,p.loc||'',r.done?'خلصت':'متبقية'].concat(sec==='roof'?[r.type||'']:[]).concat([r.done?String(r.at||'').slice(0,10):'',r.done?_tkName(r.by):'',r.note||'']);});
@@ -6407,6 +6416,17 @@ function _tkMgrExport(){if(typeof XLSX==='undefined'){alert('مكتبة Excel م
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['القطعة','الكود','منجز %','مخطط %','الفرق %']].concat(_tkLatePlots().map(function(x){return [x.n,x.c,x.a,x.pl,Math.round(x.d)];}))),'القطع المتأخرة');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['الصنف','الرصيد','الوحدة','الحد الأدنى','الحالة']].concat(_tkShortages().map(function(x){return [x.n,Math.round(x.b*100)/100,x.u,x.min==null?'':x.min,x.st];}))),'عجز المخازن');
   XLSX.writeFile(wb,'متابعة_'+_tkToday()+'.xlsx');}
+
+function _licNewKey(){return 'X-'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);}
+function _licFindCustom(sec,name){var n=_licNorm(name);var R=_LIC[sec]||{};return Object.keys(R).find(function(k){return R[k]&&R[k].custom&&_licNorm(R[k].name)===n;})||null;}
+function _licAddCustom(){if(!_licCanEdit())return;var sec=_LIC_SEC;var nm=String((document.getElementById('licNewName')||{}).value||'').trim();var zn=String((document.getElementById('licNewZone')||{}).value||'').trim();var dn=(document.getElementById('licNewDone')||{}).checked;
+  if(!nm){alert('اكتب اسم القطعة');return;}
+  var hit=PROJECTS.find(function(p){return _licNorm(p.name)===_licNorm(nm);});if(hit){alert(nm+' موجودة في المشاريع ('+hit.status+'). الصقها في خانة الأسامي فوق.');return;}
+  if(_licFindCustom(sec,nm)){alert(nm+' متضافة قبل كده');return;}
+  var r={custom:true,name:nm,loc:zn};if(dn){r.done=true;r.at=new Date().toISOString();r.by=_tkMe();}
+  _licWrite(sec,_licNewKey(),r);try{addChangelog('رسومات تراخيص — إضافة قطعة '+nm+(dn?' (خلصت)':''));}catch(e){}renderLic();}
+function _licDelCustom(code){if(!_licCanEdit())return;var sec=_LIC_SEC;var r=_LIC[sec][code];if(!r||!r.custom)return;if(!confirm('تشيل '+(r.name||code)+' من القايمة؟'))return;
+  _licWrite(sec,code,null);try{addChangelog('رسومات تراخيص — شيل قطعة '+(r.name||code));}catch(e){}renderLic();}
 
 function renderInvoices(){
   _initInvoicesListener();
