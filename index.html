@@ -6293,10 +6293,10 @@ function _tkExport(all){if(typeof XLSX==='undefined'){alert('مكتبة Excel م
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(K),'KPIs');}
   XLSX.writeFile(wb,(all&&mgr?'مهام_المكتب_الفني_':'مهامي_')+_tkToday()+'.xlsx');}
 // ---------- رسومات تراخيص ----------
-var _LIC={roof:{},permit:{}};var _LIC_INIT=false;var _LIC_SEC='roof';var _LIC_F={st:'',zone:'',q:''};var _LIC_PEND=null;
-var _LIC_SECS={roof:{t:'🏢 رخص الروف (العمارات المنتهية)',st:'تم الانتهاء من الاعمال'},permit:{t:'📐 قطع تحت الترخيص',st:'تحت الترخيص'}};
-function _licInit(){if(_LIC_INIT)return;_LIC_INIT=true;try{var c=JSON.parse(localStorage.getItem('nile_lic')||'null');if(c)_LIC={roof:c.roof||{},permit:c.permit||{}};}catch(e){}
-  _DB.ref('lic_drawings').on('value',function(s){var v=s.val()||{};_LIC={roof:v.roof||{},permit:v.permit||{}};try{localStorage.setItem('nile_lic',JSON.stringify(_LIC));}catch(e){}
+var _LIC={roof:{},permit:{},licensing:{}};var _LIC_INIT=false;var _LIC_SEC='roof';var _LIC_F={st:'',zone:'',q:''};var _LIC_PEND=null;
+var _LIC_SECS={roof:{t:'🏢 رخص الروف (العمارات المنتهية)',st:'تم الانتهاء من الاعمال'},permit:{t:'📐 قطع تحت الترخيص',st:'تحت الترخيص',k:'قطع تحت الترخيص',sh:'تحت الترخيص'},licensing:{t:'📝 قطع جارى الترخيص',st:'جارى الترخيص',k:'قطع جارى الترخيص',sh:'جارى الترخيص'}};
+function _licInit(){if(_LIC_INIT)return;_LIC_INIT=true;try{var c=JSON.parse(localStorage.getItem('nile_lic')||'null');if(c)_LIC={roof:c.roof||{},permit:c.permit||{},licensing:c.licensing||{}};}catch(e){}
+  _DB.ref('lic_drawings').on('value',function(s){var v=s.val()||{};_LIC={roof:v.roof||{},permit:v.permit||{},licensing:v.licensing||{}};try{localStorage.setItem('nile_lic',JSON.stringify(_LIC));}catch(e){}
     var el=document.getElementById('tab-lic');if(el&&!el.classList.contains('hidden'))renderLic();},function(e){_fbErr('lic_drawings',e);});}
 function _licCanEdit(){var b=_getBaseRole(window._CURRENT_ROLE||'viewer');return b==='admin'||b==='editor'||b==='engineer';}
 function _licNorm(s){return _mxDig?_mxDig(String(s||'')).toUpperCase().replace(/[\s\-_]+/g,''):String(s||'').toUpperCase().replace(/[\s\-_]+/g,'');}
@@ -6329,7 +6329,7 @@ function renderLic(){var el=document.getElementById('tab-lic');if(!el)return;_li
   var fs='background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-family:Cairo,sans-serif;font-size:.78rem;outline:none';
   el.innerHTML='<div class="section-title">📐 رسومات تراخيص</div>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+tabs+'</div>'
-    +'<div class="kpi-grid" style="margin-bottom:12px">'+_tkKpi(S.n,sec==='roof'?'عمارات منتهية':'قطع تحت الترخيص','var(--accent2)')+_tkKpi(S.done,'✅ خلصت رسوماتها','var(--green)')+_tkKpi(S.rem,'⏳ المتبقي','var(--yellow)')+_tkKpi(S.pct+'%','نسبة الإنجاز','var(--accent2)')+'</div>'
+    +'<div class="kpi-grid" style="margin-bottom:12px">'+_tkKpi(S.n,sec==='roof'?'عمارات منتهية':_LIC_SECS[sec].k,'var(--accent2)')+_tkKpi(S.done,'✅ خلصت رسوماتها','var(--green)')+_tkKpi(S.rem,'⏳ المتبقي','var(--yellow)')+_tkKpi(S.pct+'%','نسبة الإنجاز','var(--accent2)')+'</div>'
     +(can?'<div class="form-section" style="margin-bottom:14px"><h3>📥 القطع اللي خلصت رسوماتها</h3><div style="font-size:.74rem;color:var(--muted);margin-bottom:6px">الصق أسامي القطع (زي 137A, 226J) أو ارفع ملف Excel فيه الأسامي، وهوريك اللي هيتعلّم قبل الحفظ.</div>'
       +'<textarea id="licPaste" rows="3" style="width:100%;font-family:Cairo,sans-serif;font-size:.8rem" placeholder="137A 138A 226J ..."></textarea>'
       +'<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="q-chip on" onclick="_licParse(document.getElementById(\'licPaste\').value)">🔎 راجع الأسامي</button>'
@@ -6370,11 +6370,11 @@ function _licApply(){if(!_licCanEdit()||!_LIC_PEND)return;var P=_LIC_PEND,sec=P.
   if(P.miss.length&&(document.getElementById('licAddMiss')||{}).checked){P.miss.forEach(function(k){var ex=_licFindCustom(sec,k);mk(ex||_licNewKey(),{custom:true,name:k,loc:''});});n+=P.miss.length;}
   if(!n){_LIC_PEND=null;renderLic();return;}
   _DB.ref('lic_drawings/'+sec).update(up).then(function(){_fbOk();}).catch(function(e){_fbErr('lic_drawings',e);});
-  try{addChangelog('رسومات تراخيص — '+n+' قطعة خلصت ('+(sec==='roof'?'روف':'تحت الترخيص')+')');}catch(e){}_LIC_PEND=null;var ta=document.getElementById('licPaste');if(ta)ta.value='';renderLic();}
+  try{addChangelog('رسومات تراخيص — '+n+' قطعة خلصت ('+(sec==='roof'?'روف':_LIC_SECS[sec].sh)+')');}catch(e){}_LIC_PEND=null;var ta=document.getElementById('licPaste');if(ta)ta.value='';renderLic();}
 function _licExport(){if(typeof XLSX==='undefined'){alert('مكتبة Excel ماتحمّلتش، اعمل تحديث للصفحة');return;}var wb=XLSX.utils.book_new();var sum=[['القايمة','الإجمالي','خلصت','المتبقي','النسبة %']];
   Object.keys(_LIC_SECS).forEach(function(sec){var L=_licSet(sec);var H=['#','القطعة','الكود','المنطقة','الرسومات'].concat(sec==='roof'?['الرخصة']:[]).concat(['تاريخ','بواسطة','ملاحظات']);
     var R=L.map(function(p,i){var r=_LIC[sec][p.code]||{};return [i+1,p.name,p.code,p.loc||'',r.done?'خلصت':'متبقية'].concat(sec==='roof'?[r.type||'']:[]).concat([r.done?String(r.at||'').slice(0,10):'',r.done?_tkName(r.by):'',r.note||'']);});
-    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([H].concat(R)),sec==='roof'?'رخص الروف':'تحت الترخيص');var s=_licStats(sec);sum.push([_LIC_SECS[sec].t.replace(/^\S+\s/,''),s.n,s.done,s.rem,s.pct]);});
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([H].concat(R)),sec==='roof'?'رخص الروف':_LIC_SECS[sec].sh);var s=_licStats(sec);sum.push([_LIC_SECS[sec].t.replace(/^\S+\s/,''),s.n,s.done,s.rem,s.pct]);});
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sum),'ملخص');XLSX.writeFile(wb,'رسومات_تراخيص_'+_tkToday()+'.xlsx');}
 // ---------- r14b: مهامي للمديرين = متابعة المهام + القطع المتأخرة + عجز المخازن ----------
 function _tkFollowList(){var me=_tkMe();var adm=window._CURRENT_ROLE==='admin';
