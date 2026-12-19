@@ -6311,7 +6311,7 @@ function renderLic(){var el=document.getElementById('tab-lic');if(!el)return;_li
   var tabs=Object.keys(_LIC_SECS).map(function(k){var s=_licStats(k);return '<button class="q-chip'+(k===sec?' on':'')+'" onclick="_LIC_SEC=\''+k+'\';_LIC_PEND=null;renderLic()">'+_LIC_SECS[k].t+' <b>'+s.done+'/'+s.n+'</b></button>';}).join('');
   var zrows=Object.keys(zones).sort().map(function(z){var o=zones[z];return '<tr style="cursor:pointer" onclick="_LIC_F.zone=\''+_tkEsc(z).replace(/'/g,'')+'\';renderLic()"><td>'+_tkEsc(z)+'</td><td style="text-align:center">'+o.n+'</td><td style="text-align:center;color:var(--green)">'+o.d+'</td><td style="text-align:center;color:var(--yellow);font-weight:700">'+(o.n-o.d)+'</td><td style="min-width:110px">'+_tkBar(o.n?o.d/o.n*100:0,'var(--green)')+'</td></tr>';}).join('');
   var rows=view.map(function(p,i){var r=_LIC[sec][p.code]||{};var c=p.code;
-    return '<tr><td style="text-align:center;color:var(--muted);font-size:.72rem">'+(i+1)+'</td><td><b>'+_tkEsc(p.name)+'</b> <span style="font-size:.68rem;color:var(--muted)">'+(p.custom?'مضافة يدوي':_tkEsc(c))+(r.extra?' · '+_tkEsc(p.status):'')+'</span>'+(p.custom&&can?' <button class="q-chip" style="color:var(--red);padding:0 6px" title="شيل القطعة دي من القايمة" onclick="_licDelCustom(\''+c+'\')">🗑</button>':'')+'</td><td style="font-size:.74rem">'+_tkEsc(p.loc||'—')+'</td>'
+    return '<tr><td style="text-align:center;color:var(--muted);font-size:.72rem">'+(i+1)+'</td><td><b>'+_tkEsc(p.name)+'</b> <span style="font-size:.68rem;color:var(--muted)">'+(p.custom?'مضافة يدوي':'')+(r.extra?' · '+_tkEsc(p.status):'')+'</span>'+(p.custom&&can?' <button class="q-chip" style="color:var(--red);padding:0 6px" title="شيل القطعة دي من القايمة" onclick="_licDelCustom(\''+c+'\')">🗑</button>':'')+'</td><td style="font-size:.74rem">'+_tkEsc(p.loc||'—')+'</td>'
       +'<td style="text-align:center;font-weight:700;font-size:.76rem;color:'+(r.done?'var(--green)':'var(--yellow)')+'">'+(r.done?'✅ خلصت':'⏳ متبقية')+'</td>'
       +(sec==='roof'?'<td style="text-align:center">'+(can?'<select onchange="_licType(\''+c+'\',this.value)" style="font-size:.74rem"><option value="">—</option><option'+(r.type==='روف'?' selected':'')+'>روف</option><option'+(r.type==='دور رابع'?' selected':'')+'>دور رابع</option></select>':_tkEsc(r.type||'—'))+(can?'<label style="display:block;font-size:.66rem;margin-top:3px;white-space:nowrap;cursor:pointer;color:'+(r.u2?'var(--yellow)':'var(--muted)')+'"><input type="checkbox"'+(r.u2?' checked':'')+' onchange="_licU2(\''+c+'\',this.checked)"> 🔁 وحدتين / رخصة 3</label>':(r.u2?'<div style="font-size:.66rem;color:var(--yellow)">🔁 وحدتين / رخصة 3</div>':''))+'</td>':'')
       +'<td style="font-size:.72rem;white-space:nowrap">'+_tkEsc(r.done?String(r.at||'').slice(0,10):'')+'</td><td style="font-size:.72rem">'+_tkEsc(r.done?_tkName(r.by):'')+'</td>'
@@ -6437,12 +6437,16 @@ function _licU2(code,on){if(!_licCanEdit())return;var r=Object.assign({},_LIC.ro
 function _xlProjMap(){var m={};try{(PROJECTS||[]).forEach(function(p){if(p&&p.code)m[String(p.code).toUpperCase()]=p;});}catch(e){}return m;}
 function _xlNorm(v){return String(v==null?'':v).toUpperCase().replace(/\s+/g,'');}
 function _xlCleanStr(s,P){var o=String(s);
-  if(!/P-\d{2,4}/i.test(o))return s;
-  o=o.replace(/\s*\((P-\d{2,4})\)/gi,'')
-     .replace(/\b(P-\d{2,4})\s*[—–\-:|]\s*/gi,function(a,c){return P[c.toUpperCase()]?'':a;})
-     .replace(/\s*[—–\-|]\s*(P-\d{2,4})\b/gi,function(a,c){return P[c.toUpperCase()]?'':a;})
-     .replace(/\b(P-\d{2,4})\b/gi,function(a,c){var p=P[c.toUpperCase()];return p?String(p.name):a;});
-  return o.trim();}
+  if(!/P-\d/i.test(o))return s;
+  o=o.replace(/\s*\(\s*(P-\d{2,4})\s*\)/gi,function(m,c){return P[c.toUpperCase()]?'':m;});
+  o=o.replace(/(\s*[—–\-:|]\s*)?P-(\d{2,4})(\s*[—–\-:|]\s*)?/gi,function(m,pre,dg,post,off,str){
+    var before=str.slice(0,off).replace(/\s+$/,'').toUpperCase(),after=str.slice(off+m.length);
+    for(var L=Math.min(4,dg.length);L>=2;L--){var p=P['P-'+dg.slice(0,L)];if(!p)continue;var nm=String(p.name).toUpperCase().replace(/\s+/g,'');if(!nm)continue;
+      var rest=dg.slice(L);var tail=(rest+after).replace(/^\s+/,'').toUpperCase().replace(/\s+/g,'');
+      if(tail.indexOf(nm)===0||before.replace(/\s+/g,'').slice(-nm.length)===nm)return rest&&before&&!pre?rest:(rest||'');
+      if(!rest)return (pre||'')+String(p.name)+(post||'');}
+    return m;});
+  return o.replace(/^\s+|\s+$/g,'');}
 function _xlProjFixSheet(ws,P){if(!ws||!ws['!ref'])return;var U=XLSX.utils;var R=U.decode_range(ws['!ref']);
   var cell=function(r,c){return ws[U.encode_cell({r:r,c:c})];};
   var val=function(r,c){var x=cell(r,c);return x&&x.v!=null?x.v:'';};
