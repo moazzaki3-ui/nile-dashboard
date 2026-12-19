@@ -6510,7 +6510,9 @@ function _qwDur(code,pk){var D={er:3,en:0.5,str:4,mas:2,pla:3,gen:2};try{if(type
 function _qwWeights(upd){var pk=(upd&&upd.packages)||[];if(!pk.length)return null;var D=_qwDur(upd.code,pk);var g={};
   pk.forEach(function(k,i){if(_qwIsExtraItem(k.n))return;var ph=_qwPhase(k.n);if(ph==null)return;if(ph==='earth'&&!D.repl&&_qwStd(k.n)==='الإحلال')return;(g[ph]=g[ph]||[]).push(i);});
   var tot=0;Object.keys(g).forEach(function(ph){tot+=(+D[ph]||0);});if(!(tot>0))return null;
-  var w=pk.map(function(){return 0;});Object.keys(g).forEach(function(ph){g[ph].forEach(function(i){w[i]=(+D[ph]||0)/tot/g[ph].length;});});return w;}
+  var w=pk.map(function(){return 0;});var DY=_qwDays();Object.keys(g).forEach(function(ph){var ids=g[ph];var ds=ids.map(function(i){var v=DY[_qwStd(pk[i].n)];return v>0?v:null;});
+    var kn=ds.filter(function(x){return x!=null;});var avg=kn.length?kn.reduce(function(a,b){return a+b;},0)/kn.length:1;ds=ds.map(function(x){return x==null?avg:x;});var sd=ds.reduce(function(a,b){return a+b;},0)||1;
+    ids.forEach(function(i,j){w[i]=(+D[ph]||0)/tot*ds[j]/sd;});});return w;}
 function _qwPhaseShares(upd){var pk=(upd&&upd.packages)||[];var w=_qwWeights(upd);if(!w)return [];var s={};pk.forEach(function(k,i){var ph=_qwPhase(k.n);if(ph&&w[i])s[ph]=(s[ph]||0)+w[i];});
   return _qwPH().filter(function(p){return s[p.k];}).map(function(p){return {k:p.k,n:p.n,w:s[p.k]};});}
 function _qwWeightOf(upd,i){var pk=(upd&&upd.packages)||[];if(pk[i]&&_qwIsExtraItem(pk[i].n))return 0.02;var w=_qwWeights(upd);return w?w[i]*0.95:null;}
@@ -6539,6 +6541,10 @@ function _qwExtras(){return [{k:'garage',n:'الجراج',w:2,item:'صب جرا�
 function _qwPhVal(code,f){var v='';try{v=_pv(code,f)||'';}catch(e){}return v==='تم'?100:v==='جارى'?50:0;}
 function _qwIsExtraItem(n){return _qwStd(n)==='صب جراج';}
 function _qwExtraVal(upd,x){if(x.item){var pk=(upd&&upd.packages)||[];var it=pk.find(function(k){return _qwStd(k.n)===x.item;});if(it)return +it.p||0;}return _qwPhVal(upd&&upd.code,x.k);}
+
+// r16c: جوه كل مرحلة الوزن بيتقسم على البنود بأيام أنشطتها في برنامج بريمافيرا المعياري (AHR)، والبياض والهيكل والمباني بالتساوي
+function _qwDays(){return {'الاعمال الترابية':34,'الإحلال':15,
+  'حجر':36,'رخام':27,'الوميتال':4,'سباكة':13,'كريتال':2,'الاسانسير':7,'كهرباء':29,'تركيب أبواب':11};}
 
 function renderInvoices(){
   _initInvoicesListener();
