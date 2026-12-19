@@ -1935,7 +1935,7 @@ function renderUpdates(){
           const fill=pctColor(pk.p);
           const noteHtml=pk.note?`<div class="pkg-note">💬 ${_hubEsc(pk.note)}</div>`:'';
           return `<div class="pkg-row">
-            <span class="pkg-lbl">${_hubEsc(pk.n)}</span>
+            <span class="pkg-lbl">${_hubEsc(_pkgLabel(pk.n))}</span>
             <div class="pkg-track"><div class="pkg-fill" style="width:${pk.p}%;background:${fill}"></div></div>
             ${_qCanEdit()?_pkgSel(code,_pi,pk.p):`<span class="pkg-pct" style="color:${fill}">${pk.p}%</span>`}
           </div>${noteHtml}`;
@@ -5936,7 +5936,7 @@ function _mxReview(certs,fname){
   _mxDraw();
 }
 function _mxItemOpts(sel){var o='<option value="">— اختار البند —</option><option value="*"'+(sel==='*'?' selected':'')+'>بياض (يتقسم داخلي/خارجي/منور وسلم من السطور)</option>';
-  _mxItems().forEach(function(n){o+='<option value="'+_hubEsc(n)+'"'+(sel===n?' selected':'')+'>'+_hubEsc(n)+'</option>';});
+  _mxItems().forEach(function(n){o+='<option value="'+_hubEsc(n)+'"'+(sel===n?' selected':'')+'>'+_hubEsc(_pkgLabel(n))+'</option>';});
   o+='<option value="أخرى"'+(sel==='أخرى'?' selected':'')+'>أخرى</option>';return o;}
 function _mxProjOpts(sel){var ps=PROJECTS.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),'en',{numeric:true});});
   var o='<option value="">— اختار المشروع —</option>';ps.forEach(function(p){o+='<option value="'+_hubEsc(p.code)+'"'+(sel===p.code?' selected':'')+'>'+_hubEsc(p.name)+' ('+_hubEsc(p.code)+')</option>';});return o;}
@@ -6019,7 +6019,7 @@ function _mxItemCostHtml(){
   var mo='<option value="">كل الشهور</option>'+Object.keys(months).sort().reverse().map(function(m){return '<option value="'+m+'"'+(m===mon?' selected':'')+'>'+m+'</option>';}).join('');
   return '<div class="section-title" style="margin-top:12px;flex-wrap:wrap;gap:8px"><span>💵 التكلفة الفعلية للبنود من المستخلصات (قبل خصم التأمين)</span>'
     +'<select onchange="window._MX_MON=this.value;renderInvoices()" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-family:Cairo,sans-serif;font-size:.78rem;margin-right:10px">'+mo+'</select></div>'
-    +(body?'<div class="chart-card" style="margin-bottom:16px"><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr><th>المشروع</th>'+cl.map(function(k){return '<th>'+_hubEsc(k)+'</th>';}).join('')+'<th>الإجمالي</th></tr></thead><tbody>'+body
+    +(body?'<div class="chart-card" style="margin-bottom:16px"><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr><th>المشروع</th>'+cl.map(function(k){return '<th>'+_hubEsc(_pkgLabel(k))+'</th>';}).join('')+'<th>الإجمالي</th></tr></thead><tbody>'+body
       +'<tr style="border-top:2px solid var(--border);font-weight:700"><td>الإجمالي</td>'+cl.map(function(k){return '<td style="text-align:center">'+_mxFmt(tot[k]||0)+'</td>';}).join('')+'<td style="text-align:center;color:var(--accent2)">'+_mxFmt(tot.t)+'</td></tr></tbody></table></div></div>'
       :'<div style="color:var(--muted);font-size:.8rem;margin-bottom:12px">مفيش مستخلصات في الشهر ده.</div>');
 }
@@ -6116,7 +6116,7 @@ function _mxGroupRows(grp,cols){
       docs[d.docNo||('id'+d.id)]=1;items[d.item||'—']=(items[d.item||'—']||0)+t;if(d.contractor)ctrs[d.contractor]=1;st[d.status||'—']=(st[d.status||'—']||0)+1;
       var dt=d.payDate||d.date||'';if(dt>last)last=dt;});
     var nDoc=Object.keys(docs).length;var open=_mxOpen(k);
-    var itTxt=Object.keys(items).sort(function(a,b){return items[b]-items[a];}).map(function(n){return _hubEsc(n)+' <b>'+_mxFmt(items[n])+'</b>';}).join(' · ');
+    var itTxt=Object.keys(items).sort(function(a,b){return items[b]-items[a];}).map(function(n){return _hubEsc(_pkgLabel(n))+' <b>'+_mxFmt(items[n])+'</b>';}).join(' · ');
     var stTxt=Object.keys(st).length===1&&st['معتمد']?'<span style="color:var(--green);font-weight:700">✅ معتمد</span>'
       :Object.keys(st).map(function(s){var c=s==='معتمد'?'var(--green)':s==='مرفوض'?'var(--red)':'var(--yellow)';return '<span style="color:'+c+'">'+_hubEsc(s)+' '+st[s]+'</span>';}).join('<br>');
     var ck=Object.keys(ctrs);
@@ -6492,6 +6492,48 @@ function _xlProjFix(wb){if(!wb||!wb.SheetNames||typeof XLSX==='undefined')return
   XLSX.__projFix=true;return true;}
   if(!wrap()){var n=0,t=setInterval(function(){if(wrap()||++n>60)clearInterval(t);},1000);}})();
 
+// ===== r16: الإنجاز الكلي موزون بمدة المراحل + اسم عرض لبند الحجر =====
+function _pkgLabel(n){var L={'حجر':'حجر (بياض ودهان واجهة أمامية)'};return L[n]||n;}
+// المراحل ومددها من جدول المراحل (تاب الاحتياجات المالية): ترابية/إحلال، هيكل، مباني، بياض، تشطيبات عامة
+function _qwPH(){return [{k:'earth',n:'ترابية وإحلال'},{k:'str',n:'هيكل'},{k:'mas',n:'مباني'},{k:'pla',n:'بياض'},{k:'gen',n:'تشطيبات عامة'}];}
+function _qwMap(){return {'الاعمال الترابية':'earth','الإحلال':'earth','خرسانات':'str','مباني':'mas','بياض داخلي':'pla','بياض خارجي':'pla','بياض المنور و السلم':'pla',
+  'حجر':'gen','رخام':'gen','الوميتال':'gen','سباكة':'gen','كريتال':'gen','الاسانسير':'gen','كهرباء':'gen','تركيب أبواب':'gen','صب جراج':'gen','عزل السطح':null};}
+function _qwStd(n){n=String(n||'').trim();if(Object.prototype.hasOwnProperty.call(_qwMap(),n))return n;
+  try{for(var i=0;i<_STD_RULES.length;i++){if(_STD_RULES[i][0].test(n))return _STD_RULES[i][1];}}catch(e){}return n;}
+function _qwPhase(n){var s=_qwStd(n);var M=_qwMap();if(Object.prototype.hasOwnProperty.call(M,s))return M[s];if(/عزل/.test(String(n||'')))return null;return 'gen';}
+function _qwRepl(code,pk){try{if(typeof _peInit==='function')_peInit();var r=(_PE&&_PE.rows&&_PE.rows[code])||{};if(r.repl!=null&&r.repl!=='')return !!r.repl;}catch(e){}
+  return (pk||[]).some(function(k){return _qwStd(k.n)==='الإحلال';});}
+function _qwDur(code,pk){var D={er:3,en:0.5,str:4,mas:2,pla:3,gen:2};try{if(typeof _pcDur==='function')D=_pcDur();}catch(e){}
+  var rp=_qwRepl(code,pk);return {earth:rp?D.er:D.en,str:D.str,mas:D.mas,pla:D.pla,gen:D.gen,repl:rp};}
+// وزن كل بند (مجموعهم 1): وزن المرحلة = مدتها ÷ مجموع مدد المراحل اللي ليها بنود، ويتقسم بالتساوي على بنودها. عزل السطح وزنه صفر.
+function _qwWeights(upd){var pk=(upd&&upd.packages)||[];if(!pk.length)return null;var D=_qwDur(upd.code,pk);var g={};
+  pk.forEach(function(k,i){var ph=_qwPhase(k.n);if(ph==null)return;if(ph==='earth'&&!D.repl&&_qwStd(k.n)==='الإحلال')return;(g[ph]=g[ph]||[]).push(i);});
+  var tot=0;Object.keys(g).forEach(function(ph){tot+=(+D[ph]||0);});if(!(tot>0))return null;
+  var w=pk.map(function(){return 0;});Object.keys(g).forEach(function(ph){g[ph].forEach(function(i){w[i]=(+D[ph]||0)/tot/g[ph].length;});});return w;}
+function _qwPhaseShares(upd){var pk=(upd&&upd.packages)||[];var w=_qwWeights(upd);if(!w)return [];var s={};pk.forEach(function(k,i){var ph=_qwPhase(k.n);if(ph&&w[i])s[ph]=(s[ph]||0)+w[i];});
+  return _qwPH().filter(function(p){return s[p.k];}).map(function(p){return {k:p.k,n:p.n,w:s[p.k]};});}
+function _qwWeightOf(upd,i){var w=_qwWeights(upd);return w?w[i]:null;}
+// ---- إعادة حساب الإنجاز لكل المشاريع بالأوزان (للأدمن، بنسخة احتياطي ورجوع) ----
+function _qwPlan(){return (UPDATES||[]).filter(function(u){return u&&(u.packages||[]).length;}).map(function(u){var a=_qPkgAvg(u);return {code:u.code,old:u.pct!=null?+u.pct:null,nw:a};}).filter(function(r){return r.nw!=null&&r.old!==r.nw;});}
+function _qwApplyAll(){if(window._CURRENT_ROLE!=='admin')return;var plan=_qwPlan();if(!plan.length){alert('كل المشاريع محسوبة بالأوزان خلاص.');return;}
+  var ex=plan.slice(0,8).map(function(r){return _projName(r.code)+': '+(r.old==null?'—':r.old+'%')+' ← '+r.nw+'%';}).join('\n');
+  if(!confirm('هحسب الإنجاز الكلي بالأوزان لـ '+plan.length+' مشروع، أمثلة:\n'+ex+(plan.length>8?'\n…':'')+'\n\nبتتحفظ نسخة قبلها وتقدر ترجّعها. أكمّل؟'))return;
+  var snap={ts:new Date().toISOString(),by:(window._CURRENT_SESSION||{}).username||'',items:{}};plan.forEach(function(r){snap.items[r.code]=r.old;});
+  try{localStorage.setItem('nile_pct_w_backup',JSON.stringify(snap));}catch(e){}
+  _DB.ref('backups/pct_weights_last').set(snap).then(function(){
+    plan.forEach(function(r){var u=UPDATES.find(function(x){return x.code===r.code;});if(!u)return;_logPct(r.code,u.pct,r.nw);u.pct=r.nw;var p=PROJECTS.find(function(x){return x.code===r.code;});if(p)p.pct=r.nw;});
+    refreshAll();saveToStorage();try{addChangelog('حساب الإنجاز الكلي بأوزان مدد المراحل لـ '+plan.length+' مشروع');}catch(e){}
+    try{var sb=document.getElementById('stdPkgBar');if(sb)sb.innerHTML=_stdBarHtml();}catch(e){}alert('✅ اتحسب '+plan.length+' مشروع بالأوزان');
+  }).catch(function(e){_fbErr('backups',e);alert('النسخة الاحتياطية متحفظتش، فمحصلش أي تغيير.');});}
+function _qwUndo(){if(window._CURRENT_ROLE!=='admin')return;
+  _DB.ref('backups/pct_weights_last').once('value').then(function(s){var snap=s.val();if(!snap){try{snap=JSON.parse(localStorage.getItem('nile_pct_w_backup')||'null');}catch(e){}}
+    if(!snap||!snap.items){alert('مفيش نسخة قديمة محفوظة.');return;}var codes=Object.keys(snap.items);
+    if(!confirm('أرجّع الإنجاز الكلي زي ما كان يوم '+String(snap.ts||'').slice(0,10)+' لـ '+codes.length+' مشروع؟'))return;
+    codes.forEach(function(c){var v=snap.items[c];var u=UPDATES.find(function(x){return x.code===c;});if(!u)return;_logPct(c,u.pct,v);u.pct=v;var p=PROJECTS.find(function(x){return x.code===c;});if(p)p.pct=v;});
+    refreshAll();saveToStorage();try{addChangelog('رجوع الإنجاز الكلي قبل الأوزان لـ '+codes.length+' مشروع');}catch(e){}alert('✅ رجعت النسب القديمة');});}
+function _qwSharesLine(upd){var s=_qwPhaseShares(upd);if(!s.length)return '';
+  return '<div style="font-size:.68rem;color:var(--muted);margin:2px 0 6px" title="الوزن من مدد المراحل في تاب الاحتياجات المالية، وعزل السطح مالوش وزن">⚖️ وزن المراحل في الإنجاز الكلي: '+s.map(function(x){return _hubEsc(x.n)+' '+Math.round(x.w*100)+'%';}).join(' · ')+'</div>';}
+
 function renderInvoices(){
   _initInvoicesListener();
   const role=window._CURRENT_ROLE||'viewer';const _bri=_getBaseRole(role);
@@ -6538,7 +6580,7 @@ function renderInvoices(){
       '<td style="padding:8px 10px;color:var(--muted);text-align:center;font-size:.75rem">'+(i+1)+'</td>'+
       '<td style="padding:8px 10px;white-space:nowrap">'+d.date+'</td>'+
       '<td style="padding:8px 10px"><b style="color:var(--accent2)">'+_hubEsc(d.project)+'</b><br><span style="font-size:.68rem;color:var(--muted)">'+_hubEsc(_mxProjName(d.project))+'</span></td>'+
-      '<td style="padding:8px 10px;font-weight:600;color:var(--text)">'+_hubEsc(d.item||'—')+(d.docNo?'<br><span style="font-size:.66rem;color:var(--muted);font-weight:400">📄 '+_hubEsc(d.docNo)+(d.contractCode?' · '+_hubEsc(d.contractCode):'')+(d.payDate?' · صرف '+_hubEsc(d.payDate):'')+'</span>':'')+'</td>'+
+      '<td style="padding:8px 10px;font-weight:600;color:var(--text)">'+_hubEsc(_pkgLabel(d.item)||'—')+(d.docNo?'<br><span style="font-size:.66rem;color:var(--muted);font-weight:400">📄 '+_hubEsc(d.docNo)+(d.contractCode?' · '+_hubEsc(d.contractCode):'')+(d.payDate?' · صرف '+_hubEsc(d.payDate):'')+'</span>':'')+'</td>'+
       '<td style="padding:8px 10px;text-align:center"><span style="background:rgba(99,102,241,.15);color:var(--accent2);padding:2px 8px;border-radius:8px;font-size:.78rem">'+(d.unit||'—')+'</span></td>'+
       '<td style="padding:8px 10px;text-align:center">'+unitPx.toLocaleString()+' جم</td>'+
       '<td style="padding:8px 10px;text-align:center">'+qty.toLocaleString()+'</td>'+
@@ -11814,7 +11856,9 @@ function _stdPlan(){
 function _stdBarHtml(){
   if(window._CURRENT_ROLE!=='admin')return '';
   return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 12px"><button class="q-chip" onclick="_stdPreview()">📋 تثبيت قايمة البنود الموحدة على المشاريع تحت الإنشاء</button>'
-    +'<button class="q-chip" onclick="_stdUndo()" title="يرجّع البنود والنسب زي ما كانت قبل آخر تثبيت">↩ رجّع البنود القديمة</button></div>';
+    +'<button class="q-chip" onclick="_stdUndo()" title="يرجّع البنود والنسب زي ما كانت قبل آخر تثبيت">↩ رجّع البنود القديمة</button>'
+    +'<button class="q-chip" onclick="_qwApplyAll()" title="الإنجاز الكلي = نسب البنود موزونة بمدة كل مرحلة">⚖️ احسب الإنجاز بالأوزان لكل المشاريع</button>'
+    +'<button class="q-chip" onclick="_qwUndo()" title="يرجّع الإنجاز الكلي زي ما كان قبل آخر حساب بالأوزان">↩ رجّع الإنجاز قبل الأوزان</button></div>';
 }
 function _stdClose(){var m=document.getElementById('stdModal');if(m)m.remove();}
 function _stdPreview(){
@@ -11972,11 +12016,11 @@ function _quickPanelHtml(code){
       return '<button class="q-chip sm'+(x===v?' on':'')+'" onclick="_qSetPhase(\''+code+'\',\''+f+'\',\''+x+'\')">'+(x===''?'– لم يبدأ':x==='جارى'?'⟳ جارى':'✓ تم')+'</button>';}).join('')+'</div>';
   }).join('');
   var pk=(upd.packages||[]);
-  var pkHtml=pk.length?pk.map(function(k,i){
+  var pkHtml=pk.length?_qwSharesLine(upd)+pk.map(function(k,i){
     var p=k.p||0;
     var quick=[0,25,50,75].map(function(v){return '<button class="q-chip sm'+(v===p?' on':'')+'" onclick="_qSetPkg(\''+code+'\','+i+','+v+')">'+v+'%</button>';}).join('')
       +'<button class="q-chip sm done'+(p===100?' on':'')+'" onclick="_qSetPkg(\''+code+'\','+i+',100)">✓ تم</button>';
-    return '<div class="q-pk"><span class="q-pk-n">'+_hubEsc(k.n)+'</span><span class="q-pk-b">'+quick
+    return '<div class="q-pk"><span class="q-pk-n">'+_hubEsc(_pkgLabel(k.n))+(function(){var w=_qwWeightOf(upd,i);return w!=null?' <span style="font-size:.64rem;color:var(--muted);font-weight:400" title="وزنه في الإنجاز الكلي">⚖️ '+(Math.round(w*1000)/10)+'%</span>':'';})()+'</span><span class="q-pk-b">'+quick
       +'<select class="q-pkg-sel" onchange="_qSetPkg(\''+code+'\','+i+',this.value)">'+_qPctOpts(p)+'</select></span>'
       +'<div class="q-pk-x"><input type="text" class="q-in q-pk-note" maxlength="300" placeholder="✏️ ملاحظة على البند..." value="'+_qAttr(k.note||'')+'" onchange="_qSetPkgNote(\''+code+'\','+i+',this.value)">'
       +(_qCanDelPkg(k)?'<button class="q-chip sm q-del" title="امسح البند" onclick="_qDelPkg(\''+code+'\','+i+',\''+_qAttr(_qJs(k.n))+'\')">🗑 مسح</button>':'')
@@ -11994,7 +12038,7 @@ function _quickPanelHtml(code){
   return '<div class="q-panel" id="qpanel-'+code+'">'
     +'<div class="q-head">⚡ تحديث سريع — أي اختيار بيتحفظ على طول</div>'
     +'<div class="q-row"><div class="q-lbl">الحالة</div><div class="q-chips">'+stBtns+'</div></div>'
-    +'<div class="q-row"><div class="q-lbl">الإنجاز الكلي</div><div class="q-chips">'+pctBtns+'<b class="q-cur">'+pct+'%</b>'+((upd.packages||[]).length?'<button class="q-chip sm" title="الإنجاز الكلي = متوسط نسب البنود" onclick="_qRecalc(\''+code+'\')">↻ احسب من البنود ('+_qPkgAvg(upd)+'%)</button>':'')+'</div></div>'
+    +'<div class="q-row"><div class="q-lbl">الإنجاز الكلي</div><div class="q-chips">'+pctBtns+'<b class="q-cur">'+pct+'%</b>'+((upd.packages||[]).length?'<button class="q-chip sm" title="الإنجاز الكلي = نسب البنود موزونة بمدة كل مرحلة" onclick="_qRecalc(\''+code+'\')">↻ احسب من البنود ('+_qPkgAvg(upd)+'%)</button>':'')+'</div></div>'
     +'<div class="q-row"><div class="q-lbl">مراحل التسليم</div><div class="q-chips">'+phHtml+'</div></div>'
     +'<div class="q-row"><div class="q-lbl">بنود الأعمال</div><div class="q-pks">'+pkHtml+'<button class="q-chip sm" onclick="_qAddPkg(\''+code+'\')">➕ بند جديد</button></div></div>'
     +'<div class="q-row"><div class="q-lbl">النشاط الجاري</div><div class="q-chips"><select class="q-in" onchange="_qSetAct(\''+code+'\',this.value)">'+actOpts+'</select></div></div>'
@@ -12116,7 +12160,7 @@ function _xlSchedule(){clearTimeout(_xlT);_xlT=setTimeout(_xlScan,250);}
 })();
 
 // ============ ROUND 3b: totals follow items, status follows stages ============
-function _qPkgAvg(upd){var pk=(upd&&upd.packages)||[];if(!pk.length)return null;var s=0;pk.forEach(function(k){s+=(+k.p||0);});return Math.round(s/pk.length);}
+function _qPkgAvg(upd){var pk=(upd&&upd.packages)||[];if(!pk.length)return null;var w=_qwWeights(upd);if(!w){var s=0;pk.forEach(function(k){s+=(+k.p||0);});return Math.round(s/pk.length);}var a=0;pk.forEach(function(k,i){a+=w[i]*(+k.p||0);});return Math.round(a);}
 function _qSyncPct(code){
   var upd=UPDATES.find(function(u){return u.code===code;});var a=_qPkgAvg(upd);if(a==null)return upd?upd.pct:0;
   _logPct(code,upd.pct,a);upd.pct=a;var proj=PROJECTS.find(function(p){return p.code===code;});if(proj)proj.pct=a;return a;
