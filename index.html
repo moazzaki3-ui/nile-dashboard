@@ -2493,6 +2493,7 @@ function updateProjectPhase(code, field, val){
   const upd={};upd[field]=val;
   if(!_PROJECT_PHASES_DATA[code]) _PROJECT_PHASES_DATA[code]={};
   _PROJECT_PHASES_DATA[code][field]=val;
+  try{var _u=UPDATES.find(function(x){return x.code===code;});if(_u&&(_u.packages||[]).length&&['garage','landscape','meters'].indexOf(field)>=0){var _o=_u.pct;var _n=_qSyncPct(code);if(_n!==_o)saveToStorage();}}catch(e){}
   _DB.ref('/project_phases/'+code).update(upd).then(()=>_fbOk()).catch(e=>_fbErr('phases',e));
   filterProjects();
   renderKPIs();
@@ -6507,12 +6508,12 @@ function _qwDur(code,pk){var D={er:3,en:0.5,str:4,mas:2,pla:3,gen:2};try{if(type
   var rp=_qwRepl(code,pk);return {earth:rp?D.er:D.en,str:D.str,mas:D.mas,pla:D.pla,gen:D.gen,repl:rp};}
 // وزن كل بند (مجموعهم 1): وزن المرحلة = مدتها ÷ مجموع مدد المراحل اللي ليها بنود، ويتقسم بالتساوي على بنودها. عزل السطح وزنه صفر.
 function _qwWeights(upd){var pk=(upd&&upd.packages)||[];if(!pk.length)return null;var D=_qwDur(upd.code,pk);var g={};
-  pk.forEach(function(k,i){var ph=_qwPhase(k.n);if(ph==null)return;if(ph==='earth'&&!D.repl&&_qwStd(k.n)==='الإحلال')return;(g[ph]=g[ph]||[]).push(i);});
+  pk.forEach(function(k,i){if(_qwIsExtraItem(k.n))return;var ph=_qwPhase(k.n);if(ph==null)return;if(ph==='earth'&&!D.repl&&_qwStd(k.n)==='الإحلال')return;(g[ph]=g[ph]||[]).push(i);});
   var tot=0;Object.keys(g).forEach(function(ph){tot+=(+D[ph]||0);});if(!(tot>0))return null;
   var w=pk.map(function(){return 0;});Object.keys(g).forEach(function(ph){g[ph].forEach(function(i){w[i]=(+D[ph]||0)/tot/g[ph].length;});});return w;}
 function _qwPhaseShares(upd){var pk=(upd&&upd.packages)||[];var w=_qwWeights(upd);if(!w)return [];var s={};pk.forEach(function(k,i){var ph=_qwPhase(k.n);if(ph&&w[i])s[ph]=(s[ph]||0)+w[i];});
   return _qwPH().filter(function(p){return s[p.k];}).map(function(p){return {k:p.k,n:p.n,w:s[p.k]};});}
-function _qwWeightOf(upd,i){var w=_qwWeights(upd);return w?w[i]:null;}
+function _qwWeightOf(upd,i){var pk=(upd&&upd.packages)||[];if(pk[i]&&_qwIsExtraItem(pk[i].n))return 0.02;var w=_qwWeights(upd);return w?w[i]*0.95:null;}
 // ---- إعادة حساب الإنجاز لكل المشاريع بالأوزان (للأدمن، بنسخة احتياطي ورجوع) ----
 function _qwPlan(){return (UPDATES||[]).filter(function(u){return u&&(u.packages||[]).length;}).map(function(u){var a=_qPkgAvg(u);return {code:u.code,old:u.pct!=null?+u.pct:null,nw:a};}).filter(function(r){return r.nw!=null&&r.old!==r.nw;});}
 function _qwApplyAll(){if(window._CURRENT_ROLE!=='admin')return;var plan=_qwPlan();if(!plan.length){alert('كل المشاريع محسوبة بالأوزان خلاص.');return;}
@@ -6532,7 +6533,12 @@ function _qwUndo(){if(window._CURRENT_ROLE!=='admin')return;
     codes.forEach(function(c){var v=snap.items[c];var u=UPDATES.find(function(x){return x.code===c;});if(!u)return;_logPct(c,u.pct,v);u.pct=v;var p=PROJECTS.find(function(x){return x.code===c;});if(p)p.pct=v;});
     refreshAll();saveToStorage();try{addChangelog('رجوع الإنجاز الكلي قبل الأوزان لـ '+codes.length+' مشروع');}catch(e){}alert('✅ رجعت النسب القديمة');});}
 function _qwSharesLine(upd){var s=_qwPhaseShares(upd);if(!s.length)return '';
-  return '<div style="font-size:.68rem;color:var(--muted);margin:2px 0 6px" title="الوزن من مدد المراحل في تاب الاحتياجات المالية، وعزل السطح مالوش وزن">⚖️ وزن المراحل في الإنجاز الكلي: '+s.map(function(x){return _hubEsc(x.n)+' '+Math.round(x.w*100)+'%';}).join(' · ')+'</div>';}
+  return '<div style="font-size:.68rem;color:var(--muted);margin:2px 0 6px" title="البنود = 95% من الإنجاز موزونة بمدد المراحل في تاب الاحتياجات المالية، وعزل السطح مالوش وزن. الباقي 5% للجراج واللاندسكيب والعدادات">⚖️ وزن المراحل في الإنجاز الكلي: '+s.map(function(x){return _hubEsc(x.n)+' '+(Math.round(x.w*95*10)/10)+'%';}).join(' · ')+' · '+_qwExtras().map(function(x){return x.n+' '+x.w+'%';}).join(' · ')+'</div>';}
+// r16b: البنود = 95% من الإنجاز، والباقي 5% للجراج واللاندسكيب والعدادات (التقسيمة المسبقة)
+function _qwExtras(){return [{k:'garage',n:'الجراج',w:2,item:'صب جراج'},{k:'landscape',n:'اللاندسكيب',w:1.5},{k:'meters',n:'العدادات',w:1.5}];}
+function _qwPhVal(code,f){var v='';try{v=_pv(code,f)||'';}catch(e){}return v==='تم'?100:v==='جارى'?50:0;}
+function _qwIsExtraItem(n){return _qwStd(n)==='صب جراج';}
+function _qwExtraVal(upd,x){if(x.item){var pk=(upd&&upd.packages)||[];var it=pk.find(function(k){return _qwStd(k.n)===x.item;});if(it)return +it.p||0;}return _qwPhVal(upd&&upd.code,x.k);}
 
 function renderInvoices(){
   _initInvoicesListener();
@@ -12160,7 +12166,7 @@ function _xlSchedule(){clearTimeout(_xlT);_xlT=setTimeout(_xlScan,250);}
 })();
 
 // ============ ROUND 3b: totals follow items, status follows stages ============
-function _qPkgAvg(upd){var pk=(upd&&upd.packages)||[];if(!pk.length)return null;var w=_qwWeights(upd);if(!w){var s=0;pk.forEach(function(k){s+=(+k.p||0);});return Math.round(s/pk.length);}var a=0;pk.forEach(function(k,i){a+=w[i]*(+k.p||0);});return Math.round(a);}
+function _qPkgAvg(upd){var pk=(upd&&upd.packages)||[];if(!pk.length)return null;var w=_qwWeights(upd);if(!w){var s=0;pk.forEach(function(k){s+=(+k.p||0);});return Math.round(s/pk.length);}var a=0;pk.forEach(function(k,i){a+=w[i]*(+k.p||0);});var e=0;_qwExtras().forEach(function(x){e+=x.w*_qwExtraVal(upd,x)/100;});return Math.round(a*0.95+e);}
 function _qSyncPct(code){
   var upd=UPDATES.find(function(u){return u.code===code;});var a=_qPkgAvg(upd);if(a==null)return upd?upd.pct:0;
   _logPct(code,upd.pct,a);upd.pct=a;var proj=PROJECTS.find(function(p){return p.code===code;});if(proj)proj.pct=a;return a;
