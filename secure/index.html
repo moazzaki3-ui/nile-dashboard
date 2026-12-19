@@ -6551,7 +6551,7 @@ function _qwDays(){return {'الاعمال الترابية':34,'الإحلال'
   'حجر':36,'رخام':27,'الوميتال':4,'سباكة':13,'كريتال':2,'الاسانسير':7,'كهرباء':29,'تركيب أبواب':11};}
 
 // ===== r17: مهندسين التنفيذ — توزيع القطع، الموقف التنفيذي، التقرير الأسبوعي، التوريدات اليومية =====
-var _EX={eng:{},assign:{},weekly:{},sup:{},sheets:{}};var _EX_INIT=false;var _EX_SUB='status';var _EX_F={eng:'',code:'',from:'',to:''};var _EX_WEEK='';var _EX_PEND=null;
+var _EX={eng:{},assign:{},weekly:{},sup:{},sheets:{}};var _EX_INIT=false;var _EX_SUB='';var _EX_F={eng:'',code:'',from:'',to:''};var _EX_WEEK='';var _EX_PEND=null;
 function _exEsc(s){return _hubEsc(s==null?'':String(s));}
 function _exIsBoss(){return window._CURRENT_ROLE==='admin';}
 function _exCan(){var b=_getBaseRole(window._CURRENT_ROLE||'viewer');return b==='admin'||b==='editor'||b==='engineer';}
@@ -6575,9 +6575,9 @@ function _exBtn(id,lbl){return '<button class="q-chip'+(_EX_SUB===id?' on':'')+'
 var _EX_FS='background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-family:Cairo,sans-serif;font-size:.78rem;outline:none';
 function _exEngSel(id,sel,extra){return '<select id="'+id+'" style="'+_EX_FS+'" '+(extra||'')+'><option value="">— المهندس —</option>'+Object.keys(_EX.eng).sort(function(a,b){return String(_EX.eng[a].name).localeCompare(String(_EX.eng[b].name));}).map(function(k){return '<option value="'+_exEsc(k)+'"'+(sel===k?' selected':'')+'>'+_exEsc(_EX.eng[k].name)+'</option>';}).join('')+'</select>';}
 function _exXlBtn(fn){return '<button onclick="'+fn+'" style="background:rgba(34,197,94,.12);border:1px solid var(--green);color:var(--green);border-radius:8px;padding:5px 14px;font-size:.78rem;font-family:Cairo,sans-serif;cursor:pointer">📤 تصدير Excel</button>';}
-function renderExec(){var el=document.getElementById('tab-exec');if(!el)return;_exInit();
-  var body=_EX_SUB==='assign'?_exAssignHtml():_EX_SUB==='weekly'?_exWeeklyHtml():_EX_SUB==='sup'?_exSupHtml():_exStatusHtml();
-  el.innerHTML='<div class="section-title">🦺 مهندسين التنفيذ</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+_exBtn('status','📊 الموقف التنفيذي')+_exBtn('weekly','🗓️ التقرير الأسبوعي')+_exBtn('sup','🚚 التوريدات اليومية')+(_exIsBoss()?_exBtn('assign','👷 توزيع القطع'):'')+'</div>'+body;}
+function renderExec(){var el=document.getElementById('tab-exec');if(!el)return;_exInit();if(!_EX_SUB||(_EX_SUB==='boss'&&!_exIsBoss())||(_EX_SUB==='assign'&&!_exIsBoss()))_EX_SUB=_exIsBoss()?'boss':'status';
+  var body=_EX_SUB==='boss'?_exBossHtml():_EX_SUB==='assign'?_exAssignHtml():_EX_SUB==='weekly'?_exWeeklyHtml():_EX_SUB==='sup'?_exSupHtml():_exStatusHtml();
+  el.innerHTML='<div class="section-title">🦺 مهندسين التنفيذ</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+(_exIsBoss()?_exBtn('boss','⭐ مختصر المدير'):'')+_exBtn('status','📊 الموقف التنفيذي')+_exBtn('weekly','🗓️ التقرير الأسبوعي')+_exBtn('sup','🚚 التوريدات اليومية')+(_exIsBoss()?_exBtn('assign','👷 توزيع القطع'):'')+'</div>'+body;}
 // ---------- توزيع القطع (معاذ بس) ----------
 function _exAssignHtml(){if(!_exIsBoss())return '<div style="color:var(--muted)">توزيع القطع لمعاذ بس.</div>';
   var plots=_exPlots();var engs=Object.keys(_EX.eng);
@@ -6736,6 +6736,48 @@ function _exBulkLines(){if(!_exIsBoss())return;var L=_exParseLines((document.get
   var up={};plan.forEach(function(p){var id=p.id||ids[p.name];_EX.assign[p.code]=id;up[p.code]=id;});_DB.ref('exec/assign').update(up).then(function(){_fbOk();}).catch(function(e){_fbErr('exec',e);});
   try{addChangelog('مهندسين التنفيذ — توزيع '+plan.length+' قطعة على '+L.length+' مهندس');}catch(e){}renderExec();
   var m2=document.getElementById('exLinesMsg');if(m2){m2.textContent='✅ اتوزعت '+plan.length+' قطعة'+(notAct.length?' · مش تحت التنفيذ: '+notAct.join('، '):'')+(bad.length?' · مش لاقيهم: '+bad.join('، '):'');m2.style.color=(bad.length||notAct.length)?'var(--yellow)':'var(--green)';}}
+
+// ---------- r17c: مختصر المدير (لمعاذ بس) ----------
+var _EX_BW='';
+function _exWeeksBack(ws,n){var out=[];var d=new Date(ws);for(var i=0;i<n;i++){out.push(_dKey(d));d.setDate(d.getDate()-7);}return out;}
+function _exBossData(ws){var we=_exWeekEnd(ws);var plots=_exPlots();var W=_EX.weekly[ws]||{};var sup=_exSupList().filter(function(r){return r.date>=ws&&r.date<=we;});var last4=_exWeeksBack(ws,4);
+  var E={};var add=function(k){return E[k]||(E[k]={id:k,plots:[],pct:0,dev:0,devN:0,late:0,rep:0,rep4:0,rep4N:0,issues:0,supN:0,supV:0});};
+  plots.forEach(function(c){var k=_exEngOf(c)||'-';var o=add(k);o.plots.push(c);var pct=_exPct(c),pl=_exPlan(c);o.pct+=pct;if(pl!=null){o.dev+=pct-pl;o.devN++;if(pct-pl<-5)o.late++;}
+    if(W[c]){o.rep++;if(W[c].issues)o.issues++;}last4.forEach(function(w){o.rep4N++;if((_EX.weekly[w]||{})[c])o.rep4++;});});
+  sup.forEach(function(r){var o=add(_exEngOf(r.code)||'-');o.supN++;o.supV+=(+r.qty||0)*(+r.price||0);});
+  var rows=Object.keys(E).map(function(k){var o=E[k];var n=o.plots.length||1;return {id:k,name:k==='-'?'من غير مهندس':_exEngName(k),n:o.plots.length,avg:Math.round(o.pct/n),dev:o.devN?Math.round(o.dev/o.devN):null,late:o.late,rep:o.rep,rep4:o.rep4N?Math.round(o.rep4/o.rep4N*100):null,issues:o.issues,supN:o.supN,supV:o.supV};})
+    .sort(function(a,b){return (a.id==='-')-(b.id==='-')||String(a.name).localeCompare(String(b.name));});
+  var bands={},suppliers={};sup.forEach(function(r){var v=(+r.qty||0)*(+r.price||0);var b=r.band||'—';bands[b]=(bands[b]||0)+v;var s=r.supplier||'—';suppliers[s]=(suppliers[s]||0)+v;});
+  var reps=plots.filter(function(c){return W[c];}).map(function(c){return {c:c,r:W[c]};});
+  return {ws:ws,we:we,plots:plots,rows:rows,sup:sup,bands:bands,suppliers:suppliers,reps:reps,
+    tot:{n:plots.length,avg:plots.length?Math.round(plots.reduce(function(a,c){return a+_exPct(c);},0)/plots.length):0,late:rows.reduce(function(a,r){return a+r.late;},0),rep:reps.length,supN:sup.length,supV:sup.reduce(function(a,r){return a+(+r.qty||0)*(+r.price||0);},0),issues:reps.filter(function(x){return x.r.issues;}).length}};}
+function _exBossHtml(){if(!_exIsBoss())return '';var ws=_EX_BW||_exWeekStart();var D=_exBossData(ws);var T=D.tot;
+  var weeks={};Object.keys(_EX.weekly).forEach(function(w){weeks[w]=1;});_exWeeksBack(_exWeekStart(),6).forEach(function(w){weeks[w]=1;});
+  var wo=Object.keys(weeks).sort().reverse().map(function(w){return '<option value="'+w+'"'+(w===ws?' selected':'')+'>'+w+' → '+_exWeekEnd(w)+'</option>';}).join('');
+  var k=function(v,l,c){return _tkKpi(v,l,c);};
+  var er=D.rows.map(function(r){var dc=r.dev==null?'var(--muted)':r.dev<-5?'var(--red)':r.dev<0?'var(--yellow)':'var(--green)';var rc=r.rep>=r.n?'var(--green)':r.rep?'var(--yellow)':'var(--red)';
+    return '<tr style="cursor:pointer" onclick="_EX_F.eng=\''+_exEsc(r.id)+'\';_EX_SUB=\'status\';renderExec()"><td><b>'+_exEsc(r.name)+'</b></td><td style="text-align:center">'+r.n+'</td><td style="text-align:center;font-weight:700">'+r.avg+'%</td>'
+      +'<td style="text-align:center;font-weight:700;color:'+dc+'">'+(r.dev==null?'—':(r.dev>0?'+':'')+r.dev+'%')+'</td><td style="text-align:center;color:'+(r.late?'var(--red)':'var(--muted)')+'">'+r.late+'</td>'
+      +'<td style="text-align:center;font-weight:700;color:'+rc+'">'+r.rep+'/'+r.n+'</td><td style="text-align:center">'+(r.rep4==null?'—':r.rep4+'%')+'</td><td style="text-align:center;color:'+(r.issues?'var(--yellow)':'var(--muted)')+'">'+r.issues+'</td>'
+      +'<td style="text-align:center">'+r.supN+'</td><td style="text-align:center">'+(r.supV?_mxFmt(r.supV):'—')+'</td></tr>';}).join('');
+  var top=function(o,n){return Object.keys(o).sort(function(a,b){return o[b]-o[a];}).slice(0,n).map(function(x){return '<tr><td>'+_exEsc(_pkgLabel(x))+'</td><td style="text-align:center">'+_mxFmt(o[x])+'</td></tr>';}).join('');};
+  var reps=D.reps.sort(function(a,b){return (b.r.issues?1:0)-(a.r.issues?1:0);}).map(function(x){var r=x.r;return '<div style="background:var(--card);border:1px solid var(--border);border-right:4px solid '+(r.issues?'var(--yellow)':'var(--green)')+';border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:.78rem">'
+    +'<b>'+_exEsc(_exPName(x.c))+'</b> <span style="color:var(--muted)">· '+_exEsc(_exEngOf(x.c)?_exEngName(_exEngOf(x.c)):'—')+' · '+(r.pct!=null?r.pct:_exPct(x.c))+'%</span>'
+    +(r.done?'<div>✅ '+_exEsc(r.done)+'</div>':'')+(r.next?'<div style="color:var(--muted)">➡️ '+_exEsc(r.next)+'</div>':'')+(r.issues?'<div style="color:var(--yellow)">⚠ '+_exEsc(r.issues)+'</div>':'')+'</div>';}).join('');
+  var missing=D.plots.filter(function(c){return !(_EX.weekly[ws]||{})[c];});
+  return '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><span style="font-size:.82rem;font-weight:700">⭐ مختصر المدير — بيظهر لك انت بس</span><select style="'+_EX_FS+'" onchange="_EX_BW=this.value;renderExec()">'+wo+'</select>'+_exXlBtn('_exBossExport()')+'</div>'
+    +'<div class="kpi-grid" style="margin-bottom:12px">'+k(T.n,'قطع مع المهندسين','var(--accent2)')+k(T.avg+'%','متوسط الإنجاز','var(--accent2)')+k(T.late,'⚠ متأخرة عن الخطة','var(--red)')+k(T.rep+'/'+T.n,'📝 تقارير الأسبوع','var(--green)')+k(T.issues,'⚠ تقارير فيها معوقات','var(--yellow)')+k(T.supN,'🚚 سطور توريد','var(--accent2)')+k(_mxFmt(T.supV),'💵 قيمة التوريدات (جم)','var(--green)')+'</div>'
+    +'<div class="section-title">👷 KPIs المهندسين</div><div class="chart-card" style="margin-bottom:14px"><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.8rem"><thead><tr><th>المهندس</th><th>قطع</th><th>متوسط الإنجاز</th><th>الفرق عن الخطة</th><th>متأخرة</th><th>تقارير الأسبوع</th><th>التزام بالتقارير (4 أسابيع)</th><th>معوقات</th><th>سطور توريد</th><th>قيمة التوريد</th></tr></thead><tbody>'+er+'</tbody></table></div></div>'
+    +'<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start">'
+    +'<div style="flex:2;min-width:300px"><div class="section-title" style="margin-top:0">📝 مختصر تقارير الأسبوع ('+D.reps.length+')</div>'+(reps||'<div style="color:var(--muted);font-size:.8rem">مفيش تقارير اتكتبت الأسبوع ده.</div>')
+    +(missing.length?'<div style="font-size:.76rem;color:var(--yellow);margin-top:6px">⏳ لسه من غير تقرير: '+missing.map(function(c){return _exEsc(_exPName(c));}).join('، ')+'</div>':'')+'</div>'
+    +'<div style="flex:1;min-width:240px"><div class="section-title" style="margin-top:0">🚚 توريدات الأسبوع</div>'
+    +(D.sup.length?'<div class="chart-card" style="margin-bottom:10px"><div style="font-weight:700;font-size:.78rem;margin-bottom:4px">حسب البند</div><table class="project-table" style="width:100%;font-size:.76rem"><tbody>'+top(D.bands,8)+'</tbody></table></div><div class="chart-card"><div style="font-weight:700;font-size:.78rem;margin-bottom:4px">أكبر الموردين</div><table class="project-table" style="width:100%;font-size:.76rem"><tbody>'+top(D.suppliers,5)+'</tbody></table></div>':'<div style="color:var(--muted);font-size:.8rem">مفيش توريدات متسجلة الأسبوع ده.</div>')+'</div></div>';}
+function _exBossExport(){if(typeof XLSX==='undefined')return;var D=_exBossData(_EX_BW||_exWeekStart());var wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['المهندس','قطع','متوسط الإنجاز %','الفرق عن الخطة %','متأخرة','تقارير الأسبوع','التزام بالتقارير 4 أسابيع %','معوقات','سطور توريد','قيمة التوريد']].concat(D.rows.map(function(r){return [r.name,r.n,r.avg,r.dev==null?'':r.dev,r.late,r.rep+'/'+r.n,r.rep4==null?'':r.rep4,r.issues,r.supN,Math.round(r.supV)];}))),'KPIs المهندسين');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['القطعة','المهندس','الإنجاز %','اللي اتعمل','المخطط','معوقات']].concat(D.reps.map(function(x){return [_exPName(x.c),_exEngOf(x.c)?_exEngName(_exEngOf(x.c)):'',x.r.pct!=null?x.r.pct:_exPct(x.c),x.r.done||'',x.r.next||'',x.r.issues||''];}))),'تقارير الأسبوع');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['البند','القيمة']].concat(Object.keys(D.bands).map(function(b){return [_pkgLabel(b),Math.round(D.bands[b])];}))),'التوريدات بالبند');
+  XLSX.writeFile(wb,'مختصر_مهندسين_التنفيذ_'+D.ws+'.xlsx');}
 
 function renderInvoices(){
   _initInvoicesListener();
