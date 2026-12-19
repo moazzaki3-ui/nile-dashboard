@@ -6561,7 +6561,7 @@ function _exInit(){if(_EX_INIT)return;_EX_INIT=true;try{var c=JSON.parse(localSt
 function _exToday(){return _dKey(new Date());}
 function _exWeekStart(d){d=d?new Date(d):new Date();d.setHours(0,0,0,0);var diff=(d.getDay()+1)%7;d.setDate(d.getDate()-diff);return _dKey(d);} // الأسبوع بيبدأ السبت
 function _exWeekEnd(ws){var d=new Date(ws);d.setDate(d.getDate()+6);return _dKey(d);}
-function _exPlots(){return _activeCodes();}
+function _exPlots(){var a=_activeCodes();var seen={};a.forEach(function(c){seen[c]=1;});Object.keys(_EX.assign||{}).forEach(function(c){if(_EX.assign[c]&&!seen[c]&&PROJECTS.some(function(p){return p.code===c;})){seen[c]=1;a.push(c);}});return a;}
 function _exEngName(id){var e=_EX.eng[id];return e?e.name:'—';}
 function _exEngOf(code){return _EX.assign[code]||'';}
 function _exPName(c){return _projName(c)||c;}
@@ -6587,6 +6587,7 @@ function _exAssignHtml(){if(!_exIsBoss())return '<div style="color:var(--muted)"
   var un=plots.filter(function(c){return !_exEngOf(c);}).length;
   return '<div class="form-section" style="margin-bottom:12px"><h3>👷 المهندسين</h3><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+(engRows||'<span style="color:var(--muted);font-size:.8rem">ضيف أسامي مهندسين التنفيذ الأول</span>')+'</div>'
     +'<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><input id="exNewEng" placeholder="اسم المهندس" style="'+_EX_FS+';width:180px"><button class="q-chip on" onclick="_exAddEng()">➕ ضيف مهندس</button></div></div>'
+    +'<div class="form-section" style="margin-bottom:12px"><h3>📋 الصق التوزيع كله</h3><div style="font-size:.74rem;color:var(--muted);margin-bottom:6px">كل سطر: اسم المهندس وبعده قطعه، زي: خالد ( 160J - 52L - 226J ). المهندس اللي مش موجود بيتضاف لوحده.</div><textarea id="exLines" rows="5" style="width:100%;font-family:Cairo,sans-serif;font-size:.8rem"></textarea><div style="margin-top:6px"><button class="q-chip on" onclick="_exBulkLines()">✅ وزّع</button></div><div id="exLinesMsg" style="font-size:.76rem;margin-top:6px"></div></div>'
     +(engs.length?'<div class="form-section" style="margin-bottom:12px"><h3>توزيع سريع</h3><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+_exEngSel('exBulkEng','')+'<input id="exBulkPlots" placeholder="الصق أسامي القطع: 226J 137A ..." style="'+_EX_FS+';flex:1;min-width:220px"><button class="q-chip on" onclick="_exBulkAssign()">✅ وزّع</button></div><div id="exBulkMsg" style="font-size:.76rem;margin-top:6px"></div></div>':'')
     +'<div class="section-title" style="flex-wrap:wrap;gap:8px"><span>القطع تحت التنفيذ ('+plots.length+')'+(un?' · <span style="color:var(--yellow)">'+un+' من غير مهندس</span>':'')+'</span></div>'
     +'<div class="chart-card"><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.8rem"><thead><tr><th>القطعة</th><th>المنطقة</th><th>الحالة</th><th>المهندس</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';}
@@ -6603,10 +6604,10 @@ function _exAssign(code,id){if(!_exIsBoss())return;if(id)_EX.assign[code]=id;els
 function _exBulkAssign(){if(!_exIsBoss())return;var id=(document.getElementById('exBulkEng')||{}).value;var t=(document.getElementById('exBulkPlots')||{}).value||'';var msg=document.getElementById('exBulkMsg');
   if(!id){if(msg){msg.textContent='⚠ اختار المهندس';msg.style.color='var(--red)';}return;}
   var toks=String(_mxDig?_mxDig(t):t).split(/[\s,،;]+/).filter(Boolean);var ok=[],bad=[];var act={};_exPlots().forEach(function(c){act[c]=1;});
-  toks.forEach(function(k){var c=_exCodeFromText(k);if(c&&act[c])ok.push(c);else bad.push(k);});
-  if(!ok.length){if(msg){msg.textContent='⚠ مالقيتش قطع تحت التنفيذ بالأسامي دي';msg.style.color='var(--red)';}return;}
+  toks.forEach(function(k){var c=_exCodeFromText(k);if(c)ok.push(c);else bad.push(k);});var notAct=ok.filter(function(c){return !act[c];});
+  if(!ok.length){if(msg){msg.textContent='⚠ مالقيتش قطع بالأسامي دي';msg.style.color='var(--red)';}return;}
   var up={};ok.forEach(function(c){_EX.assign[c]=id;up[c]=id;});_DB.ref('exec/assign').update(up).then(function(){_fbOk();}).catch(function(e){_fbErr('exec',e);});
-  try{addChangelog('مهندسين التنفيذ — '+ok.length+' قطعة على '+_exEngName(id));}catch(e){}renderExec();var m2=document.getElementById('exBulkMsg');if(m2){m2.textContent='✅ '+ok.length+' قطعة على '+_exEngName(id)+(bad.length?' · مش لاقي تحت التنفيذ: '+bad.join('، '):'');m2.style.color=bad.length?'var(--yellow)':'var(--green)';}}
+  try{addChangelog('مهندسين التنفيذ — '+ok.length+' قطعة على '+_exEngName(id));}catch(e){}renderExec();var m2=document.getElementById('exBulkMsg');if(m2){m2.textContent='✅ '+ok.length+' قطعة على '+_exEngName(id)+(notAct.length?' · مش تحت التنفيذ بس اتوزعت: '+notAct.map(_exPName).join('، '):'')+(bad.length?' · مش لاقيهم في المشاريع: '+bad.join('، '):'');m2.style.color=(bad.length||notAct.length)?'var(--yellow)':'var(--green)';}}
 // ---------- الموقف التنفيذي ----------
 function _exStatusRows(){var ws=_exWeekStart(),we=_exWeekEnd(ws);var sup=_exSupList();
   return _exPlots().map(function(c){var pct=_exPct(c),pl=_exPlan(c);var wk=(_EX.weekly[ws]||{})[c];var last='';Object.keys(_EX.weekly).forEach(function(w){if((_EX.weekly[w]||{})[c]&&w>last)last=w;});
@@ -6718,6 +6719,23 @@ function _exSupExport(){if(typeof XLSX==='undefined')return;var F=_EX_F;var L=_e
 function _exOpenImg(src){var w=window.open('','_blank');if(w)w.document.write('<title>بيان التوريدات</title><img src="'+src+'" style="max-width:100%">');}
 
 function _exNum(v){var t=String(v==null?'':v);try{if(_mxDig)t=_mxDig(t);}catch(e){}t=t.replace(/[,،\s]/g,'').replace('٫','.');return +t||0;}
+
+function _exParseLines(t){t=String(t||'');try{if(_mxDig)t=_mxDig(t);}catch(e){}var out=[];
+  t.split(/\r?\n/).forEach(function(l){l=l.trim();if(!l)return;var m=l.match(/\d{1,4}\s*[A-Za-z](?![A-Za-z])|\b\d{1,4}\b/);var name=(m?l.slice(0,m.index):l).replace(/[()\-–—:،,]+/g,' ').trim();
+    var plots=[];var re=/(\d{1,4})\s*([A-Za-z])?(?![A-Za-z])/g,x;var rest=m?l.slice(m.index):'';while((x=re.exec(rest))){plots.push((x[1]+(x[2]||'')).toUpperCase());}
+    if(name&&plots.length)out.push({name:name,plots:plots});});return out;}
+function _exBulkLines(){if(!_exIsBoss())return;var L=_exParseLines((document.getElementById('exLines')||{}).value);var msg=document.getElementById('exLinesMsg');
+  if(!L.length){if(msg){msg.textContent='⚠ مالقيتش سطور فيها اسم وقطع';msg.style.color='var(--red)';}return;}
+  var act={};_activeCodes().forEach(function(c){act[c]=1;});var plan=[],bad=[],notAct=[],newE=[];
+  L.forEach(function(r){var id=Object.keys(_EX.eng).find(function(k){return String(_EX.eng[k].name).trim()===r.name;});if(!id)newE.push(r.name);
+    r.plots.forEach(function(k){var c=_exCodeFromText(k);if(!c){bad.push(k);return;}if(!act[c])notAct.push(_exPName(c));plan.push({name:r.name,id:id,code:c});});});
+  if(!plan.length){if(msg){msg.textContent='⚠ مالقيتش القطع: '+bad.join('، ');msg.style.color='var(--red)';}return;}
+  var txt=L.map(function(r){return r.name+': '+r.plots.join(' ');}).join('\n');
+  if(!confirm('هوزّع '+plan.length+' قطعة على '+L.length+' مهندس:\n'+txt+(newE.length?'\nمهندسين جداد هيتضافوا: '+newE.join('، '):'')+(notAct.length?'\nمش تحت التنفيذ بس هتتوزع: '+notAct.join('، '):'')+(bad.length?'\nمش لاقيهم: '+bad.join('، '):'')+'\nأكمّل؟'))return;
+  var ids={};newE.forEach(function(n,i){var id='e'+(Date.now()+i).toString(36);_EX.eng[id]={name:n,at:new Date().toISOString()};_DB.ref('exec/eng/'+id).set(_EX.eng[id]).catch(function(e){_fbErr('exec',e);});ids[n]=id;});
+  var up={};plan.forEach(function(p){var id=p.id||ids[p.name];_EX.assign[p.code]=id;up[p.code]=id;});_DB.ref('exec/assign').update(up).then(function(){_fbOk();}).catch(function(e){_fbErr('exec',e);});
+  try{addChangelog('مهندسين التنفيذ — توزيع '+plan.length+' قطعة على '+L.length+' مهندس');}catch(e){}renderExec();
+  var m2=document.getElementById('exLinesMsg');if(m2){m2.textContent='✅ اتوزعت '+plan.length+' قطعة'+(notAct.length?' · مش تحت التنفيذ: '+notAct.join('، '):'')+(bad.length?' · مش لاقيهم: '+bad.join('، '):'');m2.style.color=(bad.length||notAct.length)?'var(--yellow)':'var(--green)';}}
 
 function renderInvoices(){
   _initInvoicesListener();
