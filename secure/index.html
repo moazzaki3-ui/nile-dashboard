@@ -6352,6 +6352,8 @@ function _licType(code,v){if(!_licCanEdit())return;var r=Object.assign({},_LIC.r
 function _licNote(code,v){if(!_licCanEdit())return;var sec=_LIC_SEC;var r=Object.assign({},_LIC[sec][code]||{});v=String(v||'').trim();if(v)r.note=v;else delete r.note;_licWrite(sec,code,(r.done||r.note||r.type||r.extra||r.custom)?r:null);}
 function _licParse(text){var sec=_LIC_SEC;var t=_mxDig?_mxDig(String(text||'')):String(text||'');
   var toks=[],seen={};var re=/(\d{1,4})\s*[-_]?\s*([A-Za-z])(?![A-Za-z])/g,m;while((m=re.exec(t))){var k=(m[1]+m[2]).toUpperCase();if(!seen[k]){seen[k]=1;toks.push(k);}}
+  var plain={};PROJECTS.forEach(function(p){var n=_licNorm(p.name);if(/^\d+$/.test(n))plain[n]=1;});
+  var re2=/(^|[^\dA-Za-z])(\d{1,4})(?![\d])(?!\s*[-_]?\s*[A-Za-z])/g;while((m=re2.exec(t))){var k2=String(+m[2]);if(plain[k2]&&!seen[k2]){seen[k2]=1;toks.push(k2);}}
   var idx={};PROJECTS.forEach(function(p){idx[_licNorm(p.name)]=p;});var set={};_licSet(sec).forEach(function(p){set[p.code]=1;});
   var P={sec:sec,tokens:toks.length,add:[],already:[],other:[],miss:[]};
   toks.forEach(function(k){var p=idx[k];if(!p){P.miss.push(k);return;}if(!set[p.code]){P.other.push(p);return;}if((_LIC[sec][p.code]||{}).done)P.already.push(p);else P.add.push(p);});
