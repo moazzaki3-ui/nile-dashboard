@@ -6372,8 +6372,8 @@ function _licApply(){if(!_licCanEdit()||!_LIC_PEND)return;var P=_LIC_PEND,sec=P.
   _DB.ref('lic_drawings/'+sec).update(up).then(function(){_fbOk();}).catch(function(e){_fbErr('lic_drawings',e);});
   try{addChangelog('رسومات تراخيص — '+n+' قطعة خلصت ('+(sec==='roof'?'روف':_LIC_SECS[sec].sh)+')');}catch(e){}_LIC_PEND=null;var ta=document.getElementById('licPaste');if(ta)ta.value='';renderLic();}
 function _licExport(){if(typeof XLSX==='undefined'){alert('مكتبة Excel ماتحمّلتش، اعمل تحديث للصفحة');return;}var wb=XLSX.utils.book_new();var sum=[['القايمة','الإجمالي','خلصت','المتبقي','النسبة %']];
-  Object.keys(_LIC_SECS).forEach(function(sec){var L=_licSet(sec);var H=['#','القطعة','الكود','المنطقة','الرسومات'].concat(sec==='roof'?['الرخصة']:[]).concat(['تاريخ','بواسطة','ملاحظات']);
-    var R=L.map(function(p,i){var r=_LIC[sec][p.code]||{};return [i+1,p.name,p.code,p.loc||'',r.done?'خلصت':'متبقية'].concat(sec==='roof'?[r.type||'']:[]).concat([r.done?String(r.at||'').slice(0,10):'',r.done?_tkName(r.by):'',r.note||'']);});
+  Object.keys(_LIC_SECS).forEach(function(sec){var L=_licSet(sec);var H=['#','القطعة','المنطقة','الرسومات'].concat(sec==='roof'?['الرخصة']:[]).concat(['تاريخ','بواسطة','ملاحظات']);
+    var R=L.map(function(p,i){var r=_LIC[sec][p.code]||{};return [i+1,p.name,p.loc||'',r.done?'خلصت':'متبقية'].concat(sec==='roof'?[r.type||'']:[]).concat([r.done?String(r.at||'').slice(0,10):'',r.done?_tkName(r.by):'',r.note||'']);});
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([H].concat(R)),sec==='roof'?'رخص الروف':_LIC_SECS[sec].sh);var s=_licStats(sec);sum.push([_LIC_SECS[sec].t.replace(/^\S+\s/,''),s.n,s.done,s.rem,s.pct]);});
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sum),'ملخص');XLSX.writeFile(wb,'رسومات_تراخيص_'+_tkToday()+'.xlsx');}
 // ---------- r14b: مهامي للمديرين = متابعة المهام + القطع المتأخرة + عجز المخازن ----------
@@ -6429,6 +6429,61 @@ function _licAddCustom(){if(!_licCanEdit())return;var sec=_LIC_SEC;var nm=String
   _licWrite(sec,_licNewKey(),r);try{addChangelog('رسومات تراخيص — إضافة قطعة '+nm+(dn?' (خلصت)':''));}catch(e){}renderLic();}
 function _licDelCustom(code){if(!_licCanEdit())return;var sec=_LIC_SEC;var r=_LIC[sec][code];if(!r||!r.custom)return;if(!confirm('تشيل '+(r.name||code)+' من القايمة؟'))return;
   _licWrite(sec,code,null);try{addChangelog('رسومات تراخيص — شيل قطعة '+(r.name||code));}catch(e){}renderLic();}
+
+// ===== r15: كل ملفات Excel بتطلع باسم المشروع والمنطقة من غير كود المشروع =====
+function _xlProjMap(){var m={};try{(PROJECTS||[]).forEach(function(p){if(p&&p.code)m[String(p.code).toUpperCase()]=p;});}catch(e){}return m;}
+function _xlNorm(v){return String(v==null?'':v).toUpperCase().replace(/\s+/g,'');}
+function _xlCleanStr(s,P){var o=String(s);
+  if(!/P-\d{2,4}/i.test(o))return s;
+  o=o.replace(/\s*\((P-\d{2,4})\)/gi,'')
+     .replace(/\b(P-\d{2,4})\s*[—–\-:|]\s*/gi,function(a,c){return P[c.toUpperCase()]?'':a;})
+     .replace(/\s*[—–\-|]\s*(P-\d{2,4})\b/gi,function(a,c){return P[c.toUpperCase()]?'':a;})
+     .replace(/\b(P-\d{2,4})\b/gi,function(a,c){var p=P[c.toUpperCase()];return p?String(p.name):a;});
+  return o.trim();}
+function _xlProjFixSheet(ws,P){if(!ws||!ws['!ref'])return;var U=XLSX.utils;var R=U.decode_range(ws['!ref']);
+  var cell=function(r,c){return ws[U.encode_cell({r:r,c:c})];};
+  var val=function(r,c){var x=cell(r,c);return x&&x.v!=null?x.v:'';};
+  var isCode=function(v){var s=String(v).trim().toUpperCase();return /^P-\d{2,4}$/.test(s)&&!!P[s];};
+  var cols=[];
+  for(var c=R.s.c;c<=R.e.c;c++){var rows=[],ne=0,first=-1;
+    for(var r=R.s.r;r<=R.e.r;r++){var v=val(r,c);if(v===''||v==null)continue;if(isCode(v)){if(first<0)first=r;rows.push(r);}if(first>=0)ne++;}
+    if(rows.length&&rows.length>=ne*0.5)cols.push({c:c,rows:rows,hr:first-1});}
+  var del={},ins=[],rename={},fill={};
+  cols.forEach(function(cc){
+    var match=function(c2,fn){if(c2===cc.c)return false;var ok=0;cc.rows.forEach(function(r){var p=P[String(val(r,cc.c)).trim().toUpperCase()];if(p&&fn(p,val(r,c2)))ok++;});return ok>=cc.rows.length*0.5;};
+    var nameCol=-1,areaCol=-1;
+    for(var c2=R.s.c;c2<=R.e.c;c2++){if(nameCol<0&&match(c2,function(p,v){return _xlNorm(v)===_xlNorm(p.name)||_xlNorm(_xlCleanStr(v,P))===_xlNorm(p.name);}))nameCol=c2;
+      var h=cc.hr>=R.s.r?String(val(cc.hr,c2)):'';
+      if(areaCol<0&&c2!==cc.c&&(/المنطق|الموقع|اللوكيشن|location/i.test(h)||match(c2,function(p,v){return p.loc&&_xlNorm(v)===_xlNorm(p.loc);})))areaCol=c2;}
+    if(nameCol>=0)del[cc.c]=1;
+    else{rename[cc.c]=cc;cc.rows.forEach(function(r){fill[r+'|'+cc.c]=String(P[String(val(r,cc.c)).trim().toUpperCase()].name);});}
+    if(areaCol<0){var after=nameCol>=0?nameCol:cc.c;var cells={};cc.rows.forEach(function(r){var p=P[String(val(r,cc.c)).trim().toUpperCase()];cells[r]=p&&p.loc?String(p.loc):'';});
+      ins.push({after:after,hr:cc.hr,cells:cells});}});
+  // old column -> new column index
+  var map={},nc=R.s.c,insAt={};ins.forEach(function(x){(insAt[x.after]=insAt[x.after]||[]).push(x);});
+  var newIns=[];
+  for(var c3=R.s.c;c3<=R.e.c;c3++){if(!del[c3]){map[c3]=nc++;}(insAt[c3]||[]).forEach(function(x){newIns.push({c:nc++,x:x});});}
+  var out={};
+  Object.keys(ws).forEach(function(k){if(k.charAt(0)==='!')return;var a=U.decode_cell(k);if(del[a.c])return;var cl=ws[k];var nk=U.encode_cell({r:a.r,c:map[a.c]});
+    var f=fill[a.r+'|'+a.c];
+    if(f!=null)cl={t:'s',v:f};
+    else if(rename[a.c]&&a.r===rename[a.c].hr&&(cl.v===''||/كود|code|المشروع/i.test(String(cl.v))))cl={t:'s',v:'المشروع'};
+    else if(cl.t==='s'&&typeof cl.v==='string'){var nv=_xlCleanStr(cl.v,P);if(nv!==cl.v){cl=Object.assign({},cl,{v:nv});delete cl.w;delete cl.h;delete cl.r;}}
+    out[nk]=cl;});
+  newIns.forEach(function(n){var x=n.x;if(x.hr>=R.s.r)out[U.encode_cell({r:x.hr,c:n.c})]={t:'s',v:'المنطقة'};
+    Object.keys(x.cells).forEach(function(r){out[U.encode_cell({r:+r,c:n.c})]={t:'s',v:x.cells[r]};});});
+  var oc=ws['!cols'];if(oc){var ncs=[];for(var c4=R.s.c;c4<=R.e.c;c4++){if(!del[c4])ncs[map[c4]]=oc[c4]||{wch:12};}newIns.forEach(function(n){ncs[n.c]={wch:12};});for(var i=0;i<ncs.length;i++)if(!ncs[i])ncs[i]={wch:12};out['!cols']=ncs;}
+  if(ws['!merges'])out['!merges']=ws['!merges'].map(function(m){var sc=m.s.c,ec=m.e.c;while(sc<=ec&&del[sc])sc++;while(ec>=sc&&del[ec])ec--;if(sc>ec)return null;return {s:{r:m.s.r,c:map[sc]},e:{r:m.e.r,c:map[ec]+((insAt[ec]||[]).length&&m.e.c>m.s.c?(insAt[ec]||[]).length:0)}};}).filter(Boolean);
+  ['!rows','!autofilter','!margins','!protect'].forEach(function(k){if(ws[k])out[k]=ws[k];});
+  out['!ref']=U.encode_range({s:{r:R.s.r,c:R.s.c},e:{r:R.e.r,c:Math.max(R.s.c,nc-1)}});
+  Object.keys(ws).forEach(function(k){delete ws[k];});Object.assign(ws,out);}
+function _xlProjFix(wb){if(!wb||!wb.SheetNames||typeof XLSX==='undefined')return wb;var P=_xlProjMap();
+  wb.SheetNames.forEach(function(n){try{_xlProjFixSheet(wb.Sheets[n],P);}catch(e){try{console.warn('xl proj fix',n,e);}catch(_){}}});return wb;}
+(function(){function wrap(){if(typeof XLSX==='undefined'||!XLSX.writeFile)return false;if(XLSX.__projFix)return true;
+  var o=XLSX.writeFile;XLSX.writeFile=function(wb,f,opt){try{_xlProjFix(wb);}catch(e){}return o.call(XLSX,wb,f,opt);};
+  if(XLSX.writeFileXLSX){var o2=XLSX.writeFileXLSX;XLSX.writeFileXLSX=function(wb,f,opt){try{_xlProjFix(wb);}catch(e){}return o2.call(XLSX,wb,f,opt);};}
+  XLSX.__projFix=true;return true;}
+  if(!wrap()){var n=0,t=setInterval(function(){if(wrap()||++n>60)clearInterval(t);},1000);}})();
 
 function renderInvoices(){
   _initInvoicesListener();
