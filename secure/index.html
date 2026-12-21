@@ -1566,6 +1566,7 @@ function showTab(t){
   }
   if(t==='chat'){populateFormDropdowns();renderChangelog();}
   if(t==='admin'){renderAdminPanel();}
+  if(t==='deviations'){try{renderDeviations();}catch(e){}} // r17k: refresh so engineers' balances show
   if(t==='deliveries'){renderDeliveries();}
   if(t==='hq_deliveries'){renderHqDeliveries();}
   if(t==='monthly_ach'){renderMonthlyAch();}
@@ -4425,6 +4426,7 @@ function _buildEstCashFlow(startStr,totalWorkingDays,totalCost){
 }
 
 function renderDeviations(){
+  try{_initBoqListener();}catch(e){}
   _initDeviationsListener();
   _initDevNotesListener();
   const role=window._CURRENT_ROLE||'viewer';const _brd=_getBaseRole(role);
@@ -4625,7 +4627,7 @@ function renderDeviations(){
         const clr=pct<=0?'#22d3ee':pct<5?'var(--green)':pct<10?'var(--orange)':'var(--red)';
         matRows+='<tr style="'+(matCount%2===0?'background:rgba(255,255,255,.025)':'')+'">'+
           '<td style="padding:7px 10px;color:var(--muted);text-align:center;font-size:.72rem">'+matCount+'</td>'+
-          '<td style="padding:7px 10px"><b style="color:var(--accent2)">'+d.project+'</b></td>'+
+          '<td style="padding:7px 10px"><b style="color:var(--accent2)">'+(_projName(d.project)||d.project)+'</b></td>'+
           '<td style="padding:7px 10px;font-weight:700">'+d.item+'</td>'+
           '<td style="padding:7px 10px;text-align:center;color:var(--green)">'+std.stdQty.toLocaleString()+' '+(d.unit||'')+'</td>'+
           '<td style="padding:7px 10px;text-align:center">'+used.toLocaleString()+' '+(d.unit||'')+'</td>'+
@@ -4647,7 +4649,7 @@ function renderDeviations(){
         const clr=pct<=0?'#22d3ee':pct<5?'var(--green)':pct<10?'var(--orange)':'var(--red)';
         workRows+='<tr style="'+(workCount%2===0?'background:rgba(255,255,255,.025)':'')+'">'+
           '<td style="padding:7px 10px;color:var(--muted);text-align:center;font-size:.72rem">'+workCount+'</td>'+
-          '<td style="padding:7px 10px"><b style="color:var(--accent2)">'+std.project+'</b></td>'+
+          '<td style="padding:7px 10px"><b style="color:var(--accent2)">'+(_projName(std.project)||std.project)+'</b></td>'+
           '<td style="padding:7px 10px;font-weight:700">'+std.item+'</td>'+
           '<td style="padding:7px 10px;text-align:center;color:var(--accent2)">'+std.stdQtyWork.toLocaleString()+' '+(std.unit||'')+'</td>'+
           '<td style="padding:7px 10px;text-align:center">'+totalExec.toLocaleString()+' '+(std.unit||'')+'</td>'+
@@ -6802,35 +6804,36 @@ function _exAccHtml(){var engs=Object.keys(_EX.eng);if(!engs.length)return '';va
     +(US.length?'':'<div style="font-size:.76rem;color:var(--yellow);margin-bottom:6px">لسه مفيش يوزرات بدور مهندس تنفيذ.</div>')
     +'<div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.8rem"><thead><tr><th>المهندس</th><th>القطع</th><th>الحساب</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';}
 
-// ---------- r17j: الرصيد — the site engineer enters material balances for his own plots (same records as 📊 الأرصدة والحصر) ----------
+// ---------- r17j/r17k: الرصيد — the site engineer enters supply and remaining balance for his own plots.
+// Items come from the plot's 📏 الحصر المعياري (supply items, entered by the Technical Office). Saved into the same records as 📊 الأرصدة والحصر,
+// and 📉 الانحرافات computes the material deviation from them.
 var _EX_BAL_CODE='';
-function _exBalItems(code){try{_initBoqListener();}catch(e){}var B=(typeof _BOQ_DATA!=='undefined'?_BOQ_DATA:[]).filter(function(d){return d.project===code;});var S=(typeof _STD_BOQ_DATA!=='undefined'?_STD_BOQ_DATA:[]).filter(function(d){return d.project===code&&(d.type||'supply')==='supply';});
-  var out=B.map(function(d){var st=S.find(function(x){return x.item===d.item;});return {rec:d,item:d.item,unit:d.unit||(st&&st.unit)||'',boq:d.boqQty||(st&&st.stdQty)||0};});
-  S.forEach(function(st){if(!out.some(function(o){return o.item===st.item;}))out.push({rec:null,item:st.item,unit:st.unit||'',boq:st.stdQty||0});});return out;}
+function _exBalItems(code){try{_initBoqListener();}catch(e){}var B=(typeof _BOQ_DATA!=='undefined'?_BOQ_DATA:[]).filter(function(d){return d.project===code;});
+  var S=(typeof _STD_BOQ_DATA!=='undefined'?_STD_BOQ_DATA:[]).filter(function(d){return d.project===code&&(d.type||'supply')==='supply';});
+  var out=S.map(function(st){return {rec:B.find(function(d){return d.item===st.item;})||null,item:st.item,unit:st.unit||'',boq:+st.stdQty||0};});
+  B.forEach(function(d){if(!out.some(function(o){return o.item===d.item;}))out.push({rec:d,item:d.item,unit:d.unit||'',boq:+d.boqQty||0,extra:true});});return out;}
 function _exBalHtml(){var P=_exPlots();if(!P.length)return '<div class="chart-card" style="color:var(--muted)">مفيش قطع متوزعة'+(_exMine()?' عليك':'')+'.</div>';
   if(P.indexOf(_EX_BAL_CODE)<0)_EX_BAL_CODE=P[0];var code=_EX_BAL_CODE;var can=_exCan();var L=_exBalItems(code);
   var f=function(v){return (Math.round((+v||0)*100)/100).toLocaleString('en-US');};
-  var inp=function(i,k,v){return '<input id="exb_'+k+'_'+i+'" type="text" inputmode="decimal" value="'+(v?_exEsc(v):'')+'" style="'+_EX_FS+';width:80px;text-align:center"'+(can?'':' disabled')+'>';};
-  var rows=L.map(function(o,i){var d=o.rec||{};var sp=+d.supply||0,bl=+d.balance||0,pb=+d.prevBalance||0,tr=+d.transfer||0;var has=!!o.rec&&(sp||bl||pb||tr);var used=sp-bl+pb+tr;var dev=has&&o.boq?o.boq-used:null;
-    return '<tr><td><b>'+_exEsc(o.item)+'</b></td><td>'+_exEsc(o.unit)+'</td><td style="text-align:center">'+f(o.boq)+'</td><td>'+inp(i,'s',d.supply)+'</td><td>'+inp(i,'p',d.prevBalance)+'</td><td>'+inp(i,'b',d.balance)+'</td><td style="text-align:center;font-weight:700">'+(has?f(used):'—')+'</td><td style="text-align:center;font-weight:700;color:'+(dev==null?'var(--muted)':dev>=0?'var(--green)':'var(--red)')+'">'+(dev==null?'—':(dev>=0?'+':'')+f(dev))+'</td><td style="font-size:.7rem;color:var(--muted)">'+_exEsc(d.updatedBy||d.user||'')+(d.date?'<br>'+_exEsc(d.date):'')+'</td></tr>';}).join('');
+  var inp=function(i,k,v){return '<input id="exb_'+k+'_'+i+'" type="text" inputmode="decimal" value="'+(v?_exEsc(v):'')+'" style="'+_EX_FS+';width:90px;text-align:center"'+(can?'':' disabled')+'>';};
+  var rows=L.map(function(o,i){var d=o.rec||{};var sp=+d.supply||0,bl=+d.balance||0,pb=+d.prevBalance||0,tr=+d.transfer||0;var has=!!o.rec&&(sp||bl||pb||tr);var used=sp-bl+pb+tr;var dev=has&&o.boq?used-o.boq:null;var pct=dev!=null?dev/o.boq*100:null;
+    var clr=pct==null?'var(--muted)':pct<=0?'var(--green)':pct<5?'var(--yellow)':'var(--red)';
+    return '<tr><td><b>'+_exEsc(o.item)+'</b>'+(o.extra?'<br><span style="font-size:.66rem;color:var(--yellow)">مش في الحصر المعياري</span>':'')+'</td><td>'+_exEsc(o.unit)+'</td><td style="text-align:center">'+(o.boq?f(o.boq):'—')+'</td><td>'+inp(i,'s',d.supply)+'</td><td>'+inp(i,'b',d.balance)+'</td><td style="text-align:center;font-weight:700">'+(has?f(used):'—')+'</td><td style="text-align:center;font-weight:700;color:'+clr+'">'+(dev==null?'—':(dev>0?'+':'')+f(dev)+' <span style="font-size:.7rem">('+(pct>0?'+':'')+pct.toFixed(1)+'%)</span>')+'</td><td style="font-size:.7rem;color:var(--muted)">'+_exEsc(d.updatedBy||d.user||'')+(d.date?'<br>'+_exEsc(d.date):'')+'</td></tr>';}).join('');
   var opts=P.map(function(c){return '<option value="'+c+'"'+(c===code?' selected':'')+'>'+_exEsc(_exPName(c))+'</option>';}).join('');
-  return '<div class="form-section" style="margin-bottom:12px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>القطعة</b><select style="'+_EX_FS+'" onchange="_EX_BAL_CODE=this.value;renderExec()">'+opts+'</select><span style="font-size:.74rem;color:var(--muted)">اكتب التوريد والرصيد السابق والرصيد الحالي لكل بند. المستخدم = التوريد − الرصيد الحالي + الرصيد السابق. نفس الأرقام بتظهر في 📊 الأرصدة والحصر.</span></div></div>'
-    +'<div class="chart-card"><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.8rem"><thead><tr><th>البند</th><th>الوحدة</th><th>الحصر</th><th>التوريد</th><th>الرصيد السابق</th><th>الرصيد الحالي</th><th>المستخدم</th><th>الفرق عن الحصر</th><th>آخر تحديث</th></tr></thead><tbody>'+(rows||'<tr><td colspan="9" style="color:var(--muted)">مفيش بنود حصر توريد للقطعة دي لسه. ضيف بند تحت.</td></tr>')+'</tbody></table></div>'
-    +(can?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center"><input id="exbNewItem" placeholder="بند تاني (اسم الخامة)" style="'+_EX_FS+';width:180px"><input id="exbNewUnit" placeholder="الوحدة" style="'+_EX_FS+';width:90px"><button class="q-chip" onclick="_exBalAddItem()">➕ ضيف بند</button><span style="flex:1"></span><button class="q-chip on" onclick="_exBalSave()">💾 احفظ الرصيد</button></div><div id="exBalMsg" style="font-size:.76rem;margin-top:6px"></div>':'')+'</div>';}
-function _exBalAddItem(){var n=String((document.getElementById('exbNewItem')||{}).value||'').trim();var u=String((document.getElementById('exbNewUnit')||{}).value||'').trim();if(!n)return;var code=_EX_BAL_CODE;
-  if(_exBalItems(code).some(function(o){return o.item===n;})){alert(n+' موجود في القايمة');return;}
-  var sess=window._CURRENT_SESSION||{};var id=Date.now();var rec={id:id,project:code,item:n,unit:u,supply:0,balance:0,prevBalance:0,transfer:0,used:0,boqQty:0,deviation:0,devPct:0,date:new Date().toLocaleDateString('ar-EG'),user:sess.fullname||sess.username||'',updatedBy:sess.fullname||sess.username||'',_new:true};
-  _BOQ_DATA.push(rec);renderExec();}
+  var nCon=(typeof _STD_BOQ_DATA!=='undefined'?_STD_BOQ_DATA:[]).filter(function(d){return d.project===code&&(d.type||'supply')!=='supply';}).length;
+  var empty='المكتب الفني لسه مدخلش بنود التوريد في 📏 الحصر المعياري للقطعة دي'+(nCon?' (فيها '+nCon+' بند مقاول بس)':'')+'، فمفيش بنود تتسجل لها رصيد.';
+  return '<div class="form-section" style="margin-bottom:12px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>القطعة</b><select style="'+_EX_FS+'" onchange="_EX_BAL_CODE=this.value;renderExec()">'+opts+'</select><span style="font-size:.74rem;color:var(--muted)">البنود جاية من 📏 الحصر المعياري. اكتب التوريد والرصيد المتبقي لكل بند. المستخدم = التوريد − الرصيد المتبقي، والانحراف = المستخدم − الحصر، وبيظهروا في 📊 الأرصدة والحصر و📉 الانحرافات.</span></div></div>'
+    +'<div class="chart-card"><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.8rem"><thead><tr><th>البند</th><th>الوحدة</th><th>الحصر المعياري</th><th>التوريد</th><th>الرصيد المتبقي</th><th>المستخدم</th><th>الانحراف</th><th>آخر تحديث</th></tr></thead><tbody>'+(rows||'<tr><td colspan="8" style="color:var(--muted)">'+empty+'</td></tr>')+'</tbody></table></div>'
+    +(can&&L.length?'<div style="display:flex;gap:8px;margin-top:10px;align-items:center"><span style="flex:1"></span><button class="q-chip on" onclick="_exBalSave()">💾 احفظ الرصيد</button></div><div id="exBalMsg" style="font-size:.76rem;margin-top:6px"></div>':'')+'</div>';}
 function _exBalSave(){if(!_exCan())return;var code=_EX_BAL_CODE;if(_exMine()&&_exPlots().indexOf(code)<0){alert('القطعة دي مش متوزعة عليك');return;}
-  var L=_exBalItems(code);var sess=window._CURRENT_SESSION||{};var who=sess.fullname||sess.username||'';var n=0,bad=[];
-  L.forEach(function(o,i){var g=function(k){var e=document.getElementById('exb_'+k+'_'+i);return e?String(e.value||'').trim():'';};var sv=g('s'),pv=g('p'),bv=g('b');
-    var num=function(v){return v===''?0:_exNum(v);};if((sv&&isNaN(_exNum(sv)))){bad.push(o.item);return;}
-    var d=o.rec;var sp=num(sv),pb=num(pv),bl=num(bv);
-    if(!d&&!sp&&!pb&&!bl)return;
-    if(d&&(+d.supply||0)===sp&&(+d.prevBalance||0)===pb&&(+d.balance||0)===bl&&!d._new)return;
-    if(!d){d={id:Date.now()+i,project:code,item:o.item,unit:o.unit,transfer:0,boqQty:o.boq,user:who};_BOQ_DATA.push(d);}
-    var tr=+d.transfer||0;var used=sp-bl+pb+tr;var bq=+d.boqQty||o.boq||0;
-    Object.assign(d,{supply:sp,prevBalance:pb,balance:bl,used:used,boqQty:bq,unit:d.unit||o.unit,deviation:bq?bq-used:0,devPct:bq?(bq-used)/bq*100:0,date:new Date().toLocaleDateString('ar-EG'),updatedBy:who});delete d._new;
+  var L=_exBalItems(code);var sess=window._CURRENT_SESSION||{};var who=sess.fullname||sess.username||'';var n=0;
+  L.forEach(function(o,i){var g=function(k){var e=document.getElementById('exb_'+k+'_'+i);return e?String(e.value||'').trim():'';};var sv=g('s'),bv=g('b');
+    var sp=sv===''?0:_exNum(sv),bl=bv===''?0:_exNum(bv);var d=o.rec;
+    if(!d&&!sp&&!bl)return;
+    if(d&&(+d.supply||0)===sp&&(+d.balance||0)===bl)return;
+    if(!d){d={id:Date.now()+i,project:code,item:o.item,unit:o.unit,prevBalance:0,transfer:0,user:who};_BOQ_DATA.push(d);}
+    var pb=+d.prevBalance||0,tr=+d.transfer||0;var used=sp-bl+pb+tr;var bq=o.boq||+d.boqQty||0;
+    Object.assign(d,{supply:sp,balance:bl,used:used,boqQty:bq,unit:d.unit||o.unit,deviation:bq?bq-used:0,devPct:bq?(bq-used)/bq*100:0,date:new Date().toLocaleDateString('ar-EG'),updatedBy:who});
     _DB.ref('boq_data/bq'+d.id).set(d).then(function(){_fbOk();}).catch(function(e){_fbErr('boq_data',e);});n++;});
   try{localStorage.setItem(_BOQ_KEY,JSON.stringify(_BOQ_DATA));}catch(e){}
   if(n){try{addChangelog('الرصيد — '+_exPName(code)+' ('+n+' بند)');}catch(e){}}
@@ -7046,6 +7049,7 @@ function _initBoqListener(){
     try{localStorage.setItem(_BOQ_KEY,JSON.stringify(_BOQ_DATA));}catch(e){}
     const tab=document.getElementById('tab-balances');
     if(tab&&!tab.classList.contains('hidden'))renderBalances();
+    try{var _dvt=document.getElementById('tab-deviations');if(_dvt&&!_dvt.classList.contains('hidden'))renderDeviations();}catch(e){}
   },function(err){
     _fbErr('boq_data',err);
     try{_BOQ_DATA=JSON.parse(localStorage.getItem(_BOQ_KEY)||'[]');}catch(e){}
@@ -7241,7 +7245,8 @@ function renderBalances(){
       (overBudget>0?'<div class="kpi" style="border-right-color:var(--red)"><div class="kpi-val" style="color:var(--red)">'+overBudget+'</div><div class="kpi-lbl">⚠ تجاوز الحصر</div></div>':'')+
     '</div>'+
 
-    (canEdit?
+    '<div class="chart-card" style="margin-bottom:12px;font-size:.8rem;color:var(--muted)">التوريد والرصيد المتبقي بيدخلهم مهندسين التنفيذ من 🦺 مهندسين التنفيذ ← 📦 الرصيد، والحصر من 📏 الحصر المعياري.</div>'+
+    (false&&canEdit?
     '<div class="form-section" style="margin-bottom:16px">'+
       '<h3>➕ إضافة / تحديث بند</h3>'+
       '<div id="boqNotice" style="display:none;border-radius:8px;padding:8px 14px;margin-bottom:12px;font-size:.82rem"></div>'+
