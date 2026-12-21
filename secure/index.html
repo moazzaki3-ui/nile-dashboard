@@ -6895,10 +6895,10 @@ function _exPicsUpload(code){var url=_exPicsUrl();var k=String(code||'').replace
   if(_EX_PICS_BUSY){say('⏳ استنى الرفع اللي شغال يخلص','var(--yellow)');return;}
   if(!url){say('رفع الصور لسه مش متفعّل.','var(--red)');return;}if(_exPlots().indexOf(code)<0){say('⚠ القطعة دي مش متوزعة عليك','var(--red)');return;}if(!files.length)return;
   var u=null;try{u=firebase.auth().currentUser;}catch(e){}if(!u){say('⚠ سجّل دخول تاني وجرّب','var(--red)');return;}
-  _EX_PICS_BUSY=true;var done=0;var plotName=_exPName(code);
-  var log=function(){if(!done)return;var id='p'+Date.now().toString(36);var rec={code:code,by:_tkMe(),at:new Date().toISOString(),n:done};_EX.photos[id]=rec;_DB.ref('exec/photos/'+id).set(rec).catch(function(){});};
+  _EX_PICS_BUSY=true;var done=0,srv=0;var plotName=_exPName(code);var bid='p'+Date.now().toString(36);
+  var log=function(){var n=done-srv;if(n<=0)return;var id=bid+'_c';var rec={code:code,by:_tkMe(),at:new Date().toISOString(),n:n};_EX.photos[id]=rec;_DB.ref('exec/photos/'+id).set(rec).catch(function(e){try{console.error('photo log',e);}catch(x){}});};
   u.getIdToken().then(function(tok){var chain=Promise.resolve();files.forEach(function(f,i){chain=chain.then(function(){say('⏳ جاري الرفع '+(i+1)+' من '+files.length);return _exPicsShrink(f);}).then(function(b64){
-      return fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:tok,plot:plotName,mime:'image/jpeg',data:b64,note:note})}).then(function(r){return r.json();});}).then(function(j){if(!j||!j.ok)throw new Error(j&&j.err||'fail');done++;});});
+      return fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:tok,plot:plotName,code:code,bid:bid,i:i,mime:'image/jpeg',data:b64,note:note})}).then(function(r){return r.json();});}).then(function(j){if(!j||!j.ok)throw new Error(j&&j.err||'fail');done++;if(j.logged)srv++;});});
     return chain;}).then(function(){log();if(inp)inp.value='';if(ni)ni.value='';say(done>1?'✅ تم رفع '+done+' صور بنجاح':'✅ تم رفع الصورة بنجاح','var(--green)');})
    .catch(function(e){var t=String(e&&e.message||'');log();if(inp)inp.value='';say((done?'اترفع '+done+' من '+files.length+'، والباقي ':'')+(t==='auth'?'⚠ الرفع اترفض لأن حسابك مش معتمد':'⚠ الرفع موقف، جرّب تاني'),'var(--red)');})
    .then(function(){_EX_PICS_BUSY=false;});}
