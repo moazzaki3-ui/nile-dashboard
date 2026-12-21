@@ -1107,7 +1107,7 @@ async function applyPwd(uname){
 }
 function changeUserRole(uname,nr){
   if(!nr)return;
-  const roles=['viewer','storekeeper','foreman','supervisor','sitemanager','engineer','editor','chairman','ceo','hcc','admin'];
+  const roles=['viewer','storekeeper','foreman','supervisor','sitemanager','engineer','editor','chairman','ceo','hcc','admin','nile_storekeeper','nile_purchasing'];
   if(!roles.includes(nr))return;
   let users=_getUsers();
   let u=users.find(x=>x.username===uname);
@@ -1214,12 +1214,14 @@ function _initTabPermListener(){
 const _ROLE_FORCED_TABS={
   editor:['proj_est'],engineer:['proj_est'], // r9: Moaz asked the technical office to edit the estimated cost inputs
   nile_purchasing:['warehouse','purchases','nile_wh','nile_pr','nile_del'],
-  nile_storekeeper:['warehouse','purchases','nile_wh','nile_pr','nile_del']
+  nile_storekeeper:['nile_wh','nile_pr','nile_del']
 };
 const _ROLE_ONLY_TABS={
   ceo:['nile_wh','nile_pr','nile_del'],
   hcc:['nile_wh','nile_pr','nile_del'],
-  supervisor:['exec'] // r17e: site engineers see only the execution engineers tab
+  supervisor:['exec'], // r17e: site engineers see only the execution engineers tab
+  storekeeper:['warehouse','purchases','deliveries'], // r17u: project warehouse team
+  nile_storekeeper:['nile_wh','nile_pr','nile_del'] // r17u: Nile warehouse team
 };
 function _applyTabVisibility(role){
   const perm=_getTabPerm();
@@ -6865,7 +6867,7 @@ function _exDelivRender(){var t=document.getElementById('tab-deliveries');if(!t)
   Array.prototype.forEach.call(t.children,function(c){if(c!==h)c.style.display='none';});
   var ex=document.getElementById('tab-exec');if(ex)ex.innerHTML='';
   var _prevSub=_EX_SUB;_EX_SUB='sup';
-  h.innerHTML='<div class="section-title">📦 التوريدات</div><div style="font-size:.76rem;color:var(--muted);margin-bottom:10px">التوريدات بتتسجل من صورة بيان التوريدات (الأسبوعي أو اليومي) أو بالكتابة في الخانات، وهي نفسها اللي بيسجلها مهندسين التنفيذ.</div>'+_dlWipeBar()+(_exCan()?_exSupHtml():'<div style="color:var(--muted)">مش متاح لحسابك.</div>');
+  h.innerHTML='<div class="section-title">📦 التوريدات</div><div style="font-size:.76rem;color:var(--muted);margin-bottom:10px">التوريدات بتتسجل من صورة بيان التوريدات (الأسبوعي أو اليومي) أو بالكتابة في الخانات، وهي نفسها اللي بيسجلها مهندسين التنفيذ.</div>'+_dlWipeBar()+_exSupHtml();
   _EX_SUB=_prevSub;return true;}
 function _dlWipeBar(){if(window._CURRENT_ROLE!=='admin')return '';var n=(_DELIVERIES||[]).length;var bk=null;try{bk=JSON.parse(localStorage.getItem('nile_deliveries_wipe_backup')||'null');}catch(e){}
   if(!n)return bk?'<div style="font-size:.74rem;color:var(--muted);margin-bottom:10px">التوريدات القديمة اتمسحت يوم '+_exEsc(String(bk.ts||'').slice(0,10))+'. <a href="javascript:void 0" onclick="_dlWipeUndo()">↩️ رجّعها</a></div>':'';
@@ -6952,8 +6954,8 @@ function renderCtrl(){var el=document.getElementById('tab-ctrl');if(!el)return;i
   var ex=A.ex;if(ex){var T=ex.tot;C.push(_ctCard('🦺','أداء مهندسين التنفيذ',[_ctK(T.n,'قطعة'),_ctK(T.avg+'%','متوسط الإنجاز','var(--accent2)'),_ctK(T.late,'متأخرة',T.late?'var(--red)':'var(--green)'),_ctK(T.rep+' / '+T.n,'تقارير الأسبوع'),_ctK(_mxFmt(T.supV),'قيمة توريدات الأسبوع')],
     ex.rows.filter(function(r){return r.id!=='-'||r.n;}).map(function(r){return {t:_ctDot(r.late?'red':r.rep<r.n?'yellow':'green')+'<b>'+_ctE(r.name)+'</b>: '+r.n+' قطعة · '+r.avg+'%'+(r.dev!=null?' ('+(r.dev>0?'+':'')+r.dev+' عن الخطة)':'')+' · تقارير '+r.rep+'/'+r.n+(r.issues?' · '+r.issues+' معوقات':''),go:"_ctGo('exec','boss')"};}),[['مختصر المدير',"_ctGo('exec','boss')"],['التوريدات',"_ctGo('exec','sup')"]],'لسه مفيش قطع متوزعة على مهندسين.'));}
   // 6) warehouses
-  var wh=A.wh;C.push(_ctCard('🏭','المخازن',[_ctK(wh.crit,'تحت الحد / بالسالب',wh.crit?'var(--red)':'var(--green)'),_ctK(wh.near,'قريب من الحد','var(--yellow)'),_ctK(wh.openP,'طلب شراء مفتوح'),_ctK(wh.lateP.length,'متأخر +7 أيام',wh.lateP.length?'var(--yellow)':'var(--green)')],
-    wh.sh.slice(0,5).map(function(x){return {t:_ctDot(x.lvl>=2?'red':'yellow')+'<b>'+_ctE(x.n)+'</b>: رصيد '+_mxFmt(x.b)+' '+_ctE(x.u)+' — '+_ctE(x.st),go:"_ctGo('warehouse')"};}),[['المخازن',"_ctGo('warehouse')"],['طلبات الشراء',"_ctGo('purchases')"],['مخازن نايل',"_ctGo('nile_wh')"]],'✅ مفيش عجز في المخازن.'));
+  var wh=A.wh;C.push(_ctCard('🏭','مخازن المشاريع',[_ctK(wh.crit,'تحت الحد / بالسالب',wh.crit?'var(--red)':'var(--green)'),_ctK(wh.near,'قريب من الحد','var(--yellow)'),_ctK(wh.openP,'طلب شراء مفتوح'),_ctK(wh.lateP.length,'متأخر +7 أيام',wh.lateP.length?'var(--yellow)':'var(--green)')],
+    wh.sh.slice(0,5).map(function(x){return {t:_ctDot(x.lvl>=2?'red':'yellow')+'<b>'+_ctE(x.n)+'</b>: رصيد '+_mxFmt(x.b)+' '+_ctE(x.u)+' — '+_ctE(x.st),go:"_ctGo('warehouse')"};}),[['المخازن',"_ctGo('warehouse')"],['طلبات الشراء',"_ctGo('purchases')"]],'✅ مفيش عجز في المخازن.'));
   el.innerHTML='<div class="section-title" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><span>🎯 لوحة المتابعة</span><button class="q-chip" onclick="renderCtrl()">🔄 حدّث</button></div>'
     +'<div style="font-size:.76rem;color:var(--muted);margin-bottom:12px">المختصر لكل حاجة في مكان واحد. اضغط على أي سطر أو زرار عشان تفتح التفصيلي.</div>'
     +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:14px">'+C.join('')+'</div>';
@@ -12844,6 +12846,8 @@ function _renderUpdKpis(execProjects,updMap){
         <select id="newRole" style="width:100%;background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 10px;font-family:Cairo,sans-serif;font-size:.82rem;outline:none">
           <option value="viewer">👁 مشاهد</option>
           <option value="storekeeper">📦 أمين مخزن</option>
+          <option value="nile_storekeeper">📦 أمين مخازن نايل</option>
+          <option value="nile_purchasing">🛒 مشتريات نايل</option>
           <option value="foreman">🦺 مشرفين</option>
           <option value="finance">💰 مدير مالي</option>
           <option value="customerservice">📞 خدمة عملاء</option>
