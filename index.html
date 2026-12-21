@@ -6587,8 +6587,8 @@ var _EX_FS='background:var(--card);border:1px solid var(--border);color:var(--te
 function _exEngSel(id,sel,extra){if(_exMine()){var me=_exMyId();return '<select id="'+id+'" style="'+_EX_FS+'" disabled><option value="'+_exEsc(me)+'">'+_exEsc(me?_exEngName(me):'—')+'</option></select>';}return '<select id="'+id+'" style="'+_EX_FS+'" '+(extra||'')+'><option value="">— المهندس —</option>'+Object.keys(_EX.eng).sort(function(a,b){return String(_EX.eng[a].name).localeCompare(String(_EX.eng[b].name));}).map(function(k){return '<option value="'+_exEsc(k)+'"'+(sel===k?' selected':'')+'>'+_exEsc(_EX.eng[k].name)+'</option>';}).join('')+'</select>';}
 function _exXlBtn(fn){return '<button onclick="'+fn+'" style="background:rgba(34,197,94,.12);border:1px solid var(--green);color:var(--green);border-radius:8px;padding:5px 14px;font-size:.78rem;font-family:Cairo,sans-serif;cursor:pointer">📤 تصدير Excel</button>';}
 function renderExec(){if(typeof _exDelivOn==='function'&&_exDelivOn()){_exDelivRender();return;}var el=document.getElementById('tab-exec');if(!el)return;_exInit();var _dh=document.getElementById('exDelivHost');if(_dh)_dh.innerHTML='';if(_exMine()){var _me=_exMyId();_EX_F.eng=_me;if(!_me){el.innerHTML='<div class="section-title">🦺 مهندسين التنفيذ</div><div class="chart-card" style="color:var(--muted);font-size:.85rem">حسابك لسه مش متربط باسمك في توزيع القطع، فمش هيظهرلك قطع. كلّم م. معاذ يربطه.</div>';return;}}if(!_EX_SUB||(_EX_SUB==='boss'&&!_exIsBoss())||(_EX_SUB==='assign'&&!_exIsBoss()))_EX_SUB=_exIsBoss()?'boss':'status';
-  var body=_EX_SUB==='boss'?_exBossHtml():_EX_SUB==='assign'?_exAssignHtml():_EX_SUB==='weekly'?_exWeeklyHtml():_EX_SUB==='sup'?_exSupHtml():_exStatusHtml();
-  el.innerHTML='<div class="section-title">🦺 مهندسين التنفيذ</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+(_exIsBoss()?_exBtn('boss','⭐ مختصر المدير'):'')+_exBtn('status','📊 الموقف التنفيذي')+_exBtn('weekly','🗓️ التقرير الأسبوعي')+_exBtn('sup','🚚 التوريدات اليومية')+(_exIsBoss()?_exBtn('assign','👷 توزيع القطع'):'')+'</div>'+body;}
+  var body=_EX_SUB==='boss'?_exBossHtml():_EX_SUB==='assign'?_exAssignHtml():_EX_SUB==='weekly'?_exWeeklyHtml():_EX_SUB==='sup'?_exSupHtml():_EX_SUB==='bal'?_exBalHtml():_exStatusHtml();
+  el.innerHTML='<div class="section-title">🦺 مهندسين التنفيذ</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+(_exIsBoss()?_exBtn('boss','⭐ مختصر المدير'):'')+_exBtn('status','📊 الموقف التنفيذي')+_exBtn('weekly','🗓️ التقرير الأسبوعي')+_exBtn('sup','🚚 التوريدات اليومية')+_exBtn('bal','📦 الرصيد')+(_exIsBoss()?_exBtn('assign','👷 توزيع القطع'):'')+'</div>'+body;}
 // ---------- توزيع القطع (معاذ بس) ----------
 function _exAssignHtml(){if(!_exIsBoss())return '<div style="color:var(--muted)">توزيع القطع لمعاذ بس.</div>';
   var plots=_exPlots();var engs=Object.keys(_EX.eng);
@@ -6801,6 +6801,40 @@ function _exAccHtml(){var engs=Object.keys(_EX.eng);if(!engs.length)return '';va
   return '<div class="form-section" style="margin-bottom:12px"><h3>🔐 حسابات الدخول</h3><div style="font-size:.74rem;color:var(--muted);margin-bottom:6px">اعمل لكل مهندس يوزر من تاب الإدارة بدور <b>'+_exEsc(_getRoleLabel('supervisor'))+'</b>، وبعدين اربطه هنا. المهندس بيشوف تاب مهندسين التنفيذ بس، وقطعه هو بس: الموقف والتقرير الأسبوعي والتوريدات.</div>'
     +(US.length?'':'<div style="font-size:.76rem;color:var(--yellow);margin-bottom:6px">لسه مفيش يوزرات بدور مهندس تنفيذ.</div>')
     +'<div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.8rem"><thead><tr><th>المهندس</th><th>القطع</th><th>الحساب</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';}
+
+// ---------- r17j: الرصيد — the site engineer enters material balances for his own plots (same records as 📊 الأرصدة والحصر) ----------
+var _EX_BAL_CODE='';
+function _exBalItems(code){try{_initBoqListener();}catch(e){}var B=(typeof _BOQ_DATA!=='undefined'?_BOQ_DATA:[]).filter(function(d){return d.project===code;});var S=(typeof _STD_BOQ_DATA!=='undefined'?_STD_BOQ_DATA:[]).filter(function(d){return d.project===code&&(d.type||'supply')==='supply';});
+  var out=B.map(function(d){var st=S.find(function(x){return x.item===d.item;});return {rec:d,item:d.item,unit:d.unit||(st&&st.unit)||'',boq:d.boqQty||(st&&st.stdQty)||0};});
+  S.forEach(function(st){if(!out.some(function(o){return o.item===st.item;}))out.push({rec:null,item:st.item,unit:st.unit||'',boq:st.stdQty||0});});return out;}
+function _exBalHtml(){var P=_exPlots();if(!P.length)return '<div class="chart-card" style="color:var(--muted)">مفيش قطع متوزعة'+(_exMine()?' عليك':'')+'.</div>';
+  if(P.indexOf(_EX_BAL_CODE)<0)_EX_BAL_CODE=P[0];var code=_EX_BAL_CODE;var can=_exCan();var L=_exBalItems(code);
+  var f=function(v){return (Math.round((+v||0)*100)/100).toLocaleString('en-US');};
+  var inp=function(i,k,v){return '<input id="exb_'+k+'_'+i+'" type="text" inputmode="decimal" value="'+(v?_exEsc(v):'')+'" style="'+_EX_FS+';width:80px;text-align:center"'+(can?'':' disabled')+'>';};
+  var rows=L.map(function(o,i){var d=o.rec||{};var sp=+d.supply||0,bl=+d.balance||0,pb=+d.prevBalance||0,tr=+d.transfer||0;var has=!!o.rec&&(sp||bl||pb||tr);var used=sp-bl+pb+tr;var dev=has&&o.boq?o.boq-used:null;
+    return '<tr><td><b>'+_exEsc(o.item)+'</b></td><td>'+_exEsc(o.unit)+'</td><td style="text-align:center">'+f(o.boq)+'</td><td>'+inp(i,'s',d.supply)+'</td><td>'+inp(i,'p',d.prevBalance)+'</td><td>'+inp(i,'b',d.balance)+'</td><td style="text-align:center;font-weight:700">'+(has?f(used):'—')+'</td><td style="text-align:center;font-weight:700;color:'+(dev==null?'var(--muted)':dev>=0?'var(--green)':'var(--red)')+'">'+(dev==null?'—':(dev>=0?'+':'')+f(dev))+'</td><td style="font-size:.7rem;color:var(--muted)">'+_exEsc(d.updatedBy||d.user||'')+(d.date?'<br>'+_exEsc(d.date):'')+'</td></tr>';}).join('');
+  var opts=P.map(function(c){return '<option value="'+c+'"'+(c===code?' selected':'')+'>'+_exEsc(_exPName(c))+'</option>';}).join('');
+  return '<div class="form-section" style="margin-bottom:12px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>القطعة</b><select style="'+_EX_FS+'" onchange="_EX_BAL_CODE=this.value;renderExec()">'+opts+'</select><span style="font-size:.74rem;color:var(--muted)">اكتب التوريد والرصيد السابق والرصيد الحالي لكل بند. المستخدم = التوريد − الرصيد الحالي + الرصيد السابق. نفس الأرقام بتظهر في 📊 الأرصدة والحصر.</span></div></div>'
+    +'<div class="chart-card"><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.8rem"><thead><tr><th>البند</th><th>الوحدة</th><th>الحصر</th><th>التوريد</th><th>الرصيد السابق</th><th>الرصيد الحالي</th><th>المستخدم</th><th>الفرق عن الحصر</th><th>آخر تحديث</th></tr></thead><tbody>'+(rows||'<tr><td colspan="9" style="color:var(--muted)">مفيش بنود حصر توريد للقطعة دي لسه. ضيف بند تحت.</td></tr>')+'</tbody></table></div>'
+    +(can?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center"><input id="exbNewItem" placeholder="بند تاني (اسم الخامة)" style="'+_EX_FS+';width:180px"><input id="exbNewUnit" placeholder="الوحدة" style="'+_EX_FS+';width:90px"><button class="q-chip" onclick="_exBalAddItem()">➕ ضيف بند</button><span style="flex:1"></span><button class="q-chip on" onclick="_exBalSave()">💾 احفظ الرصيد</button></div><div id="exBalMsg" style="font-size:.76rem;margin-top:6px"></div>':'')+'</div>';}
+function _exBalAddItem(){var n=String((document.getElementById('exbNewItem')||{}).value||'').trim();var u=String((document.getElementById('exbNewUnit')||{}).value||'').trim();if(!n)return;var code=_EX_BAL_CODE;
+  if(_exBalItems(code).some(function(o){return o.item===n;})){alert(n+' موجود في القايمة');return;}
+  var sess=window._CURRENT_SESSION||{};var id=Date.now();var rec={id:id,project:code,item:n,unit:u,supply:0,balance:0,prevBalance:0,transfer:0,used:0,boqQty:0,deviation:0,devPct:0,date:new Date().toLocaleDateString('ar-EG'),user:sess.fullname||sess.username||'',updatedBy:sess.fullname||sess.username||'',_new:true};
+  _BOQ_DATA.push(rec);renderExec();}
+function _exBalSave(){if(!_exCan())return;var code=_EX_BAL_CODE;if(_exMine()&&_exPlots().indexOf(code)<0){alert('القطعة دي مش متوزعة عليك');return;}
+  var L=_exBalItems(code);var sess=window._CURRENT_SESSION||{};var who=sess.fullname||sess.username||'';var n=0,bad=[];
+  L.forEach(function(o,i){var g=function(k){var e=document.getElementById('exb_'+k+'_'+i);return e?String(e.value||'').trim():'';};var sv=g('s'),pv=g('p'),bv=g('b');
+    var num=function(v){return v===''?0:_exNum(v);};if((sv&&isNaN(_exNum(sv)))){bad.push(o.item);return;}
+    var d=o.rec;var sp=num(sv),pb=num(pv),bl=num(bv);
+    if(!d&&!sp&&!pb&&!bl)return;
+    if(d&&(+d.supply||0)===sp&&(+d.prevBalance||0)===pb&&(+d.balance||0)===bl&&!d._new)return;
+    if(!d){d={id:Date.now()+i,project:code,item:o.item,unit:o.unit,transfer:0,boqQty:o.boq,user:who};_BOQ_DATA.push(d);}
+    var tr=+d.transfer||0;var used=sp-bl+pb+tr;var bq=+d.boqQty||o.boq||0;
+    Object.assign(d,{supply:sp,prevBalance:pb,balance:bl,used:used,boqQty:bq,unit:d.unit||o.unit,deviation:bq?bq-used:0,devPct:bq?(bq-used)/bq*100:0,date:new Date().toLocaleDateString('ar-EG'),updatedBy:who});delete d._new;
+    _DB.ref('boq_data/bq'+d.id).set(d).then(function(){_fbOk();}).catch(function(e){_fbErr('boq_data',e);});n++;});
+  try{localStorage.setItem(_BOQ_KEY,JSON.stringify(_BOQ_DATA));}catch(e){}
+  if(n){try{addChangelog('الرصيد — '+_exPName(code)+' ('+n+' بند)');}catch(e){}}
+  renderExec();var m=document.getElementById('exBalMsg');if(m){m.textContent=n?'✅ اتحفظ '+n+' بند لـ '+_exPName(code):'مفيش تغيير يتحفظ';m.style.color=n?'var(--green)':'var(--muted)';}}
 
 // r17g: the 📦 التوريدات tab now shows the daily supplies sheet (photo upload + typed rows), the same data the site engineers enter.
 // The old deliveries list can be wiped by the admin, with a backup first.
