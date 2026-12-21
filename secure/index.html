@@ -6565,7 +6565,7 @@ function _qwDays(){return {'الاعمال الترابية':34,'الإحلال'
   'حجر':36,'رخام':27,'الوميتال':4,'سباكة':13,'كريتال':2,'الاسانسير':7,'كهرباء':29,'تركيب أبواب':11};}
 
 // ===== r17: مهندسين التنفيذ — توزيع القطع، الموقف التنفيذي، التقرير الأسبوعي، التوريدات اليومية =====
-var _EX={eng:{},assign:{},weekly:{},sup:{},sheets:{}};var _EX_INIT=false;var _EX_SUB='';var _EX_F={eng:'',code:'',from:'',to:''};var _EX_WEEK='';var _EX_PEND=null;
+var _EX={eng:{},assign:{},weekly:{},sup:{},sheets:{},photos:{},cfg:{}};var _EX_INIT=false;var _EX_SUB='';var _EX_F={eng:'',code:'',from:'',to:''};var _EX_WEEK='';var _EX_PEND=null;
 function _exEsc(s){return _hubEsc(s==null?'':String(s));}
 function _exIsBoss(){return window._CURRENT_ROLE==='admin';}
 function _exCan(){var b=_getBaseRole(window._CURRENT_ROLE||'viewer');return b==='admin'||b==='editor'||b==='engineer'||_exMine();}
@@ -6576,7 +6576,7 @@ function _exSiteUsers(){var fb=(typeof _fbUsersCache!=='undefined'?_fbUsersCache
 function _exLinkedUser(id){var e=_EX.eng[id]||{};if(e.user)return {u:e.user,how:'set'};var m=_exSiteUsers().find(function(x){return String(x.fullname||'').trim()===String(e.name||'').trim();});return m?{u:m.username,how:'name'}:{u:'',how:''};}
 function _exSetUser(id,u){if(!_exIsBoss()||!_EX.eng[id])return;u=String(u||'').trim();if(u)_EX.eng[id].user=u;else delete _EX.eng[id].user;_DB.ref('exec/eng/'+id+'/user').set(u||null).then(function(){_fbOk();}).catch(function(e){_fbErr('exec',e);});try{addChangelog('مهندسين التنفيذ — ربط حساب '+_EX.eng[id].name+(u?' بـ '+u:' اتشال'));}catch(e){}renderExec();}
 function _exInit(){if(_EX_INIT)return;_EX_INIT=true;try{var c=JSON.parse(localStorage.getItem('nile_exec')||'null');if(c)_EX=Object.assign(_EX,c);}catch(e){}
-  ['eng','assign','weekly','sup','sheets'].forEach(function(k){_DB.ref('exec/'+k).on('value',function(s){_EX[k]=s.val()||{};try{localStorage.setItem('nile_exec',JSON.stringify(_EX));}catch(e){}
+  ['eng','assign','weekly','sup','sheets','photos','cfg'].forEach(function(k){_DB.ref('exec/'+k).on('value',function(s){_EX[k]=s.val()||{};try{localStorage.setItem('nile_exec',JSON.stringify(_EX));}catch(e){}
     var el=document.getElementById('tab-exec');if((el&&!el.classList.contains('hidden'))||(typeof _exDelivOn==='function'&&_exDelivOn()))renderExec();},function(e){_fbErr('exec_'+k,e);});});}
 function _exToday(){return _dKey(new Date());}
 function _exWeekStart(d){d=d?new Date(d):new Date();d.setHours(0,0,0,0);var diff=(d.getDay()+1)%7;d.setDate(d.getDate()-diff);return _dKey(d);} // الأسبوع بيبدأ السبت
@@ -6596,8 +6596,8 @@ var _EX_FS='background:var(--card);border:1px solid var(--border);color:var(--te
 function _exEngSel(id,sel,extra){if(_exMine()){var me=_exMyId();return '<select id="'+id+'" style="'+_EX_FS+'" disabled><option value="'+_exEsc(me)+'">'+_exEsc(me?_exEngName(me):'—')+'</option></select>';}return '<select id="'+id+'" style="'+_EX_FS+'" '+(extra||'')+'><option value="">— المهندس —</option>'+Object.keys(_EX.eng).sort(function(a,b){return String(_EX.eng[a].name).localeCompare(String(_EX.eng[b].name));}).map(function(k){return '<option value="'+_exEsc(k)+'"'+(sel===k?' selected':'')+'>'+_exEsc(_EX.eng[k].name)+'</option>';}).join('')+'</select>';}
 function _exXlBtn(fn){return '<button onclick="'+fn+'" style="background:rgba(34,197,94,.12);border:1px solid var(--green);color:var(--green);border-radius:8px;padding:5px 14px;font-size:.78rem;font-family:Cairo,sans-serif;cursor:pointer">📤 تصدير Excel</button>';}
 function renderExec(){if(typeof _exDelivOn==='function'&&_exDelivOn()){_exDelivRender();return;}var el=document.getElementById('tab-exec');if(!el)return;_exInit();var _dh=document.getElementById('exDelivHost');if(_dh)_dh.innerHTML='';if(_exMine()){var _me=_exMyId();_EX_F.eng=_me;if(!_me){el.innerHTML='<div class="section-title">🦺 مهندسين التنفيذ</div><div class="chart-card" style="color:var(--muted);font-size:.85rem">حسابك لسه مش متربط باسمك في توزيع القطع، فمش هيظهرلك قطع. كلّم م. معاذ يربطه.</div>';return;}}if(!_EX_SUB||(_EX_SUB==='boss'&&!_exIsBoss())||(_EX_SUB==='assign'&&!_exIsBoss()))_EX_SUB=_exIsBoss()?'boss':'status';
-  var body=_EX_SUB==='boss'?_exBossHtml():_EX_SUB==='assign'?_exAssignHtml():_EX_SUB==='weekly'?_exWeeklyHtml():_EX_SUB==='sup'?_exSupHtml():_EX_SUB==='bal'?_exBalHtml():_exStatusHtml();
-  el.innerHTML='<div class="section-title">🦺 مهندسين التنفيذ</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+(_exIsBoss()?_exBtn('boss','⭐ مختصر المدير'):'')+_exBtn('status','📊 الموقف التنفيذي')+_exBtn('weekly','🗓️ التقرير الأسبوعي')+_exBtn('sup','🚚 التوريدات (الأسبوعية أو اليومية)')+_exBtn('bal','📦 الرصيد')+(_exIsBoss()?_exBtn('assign','👷 توزيع القطع'):'')+'</div>'+body;}
+  var body=_EX_SUB==='boss'?_exBossHtml():_EX_SUB==='assign'?_exAssignHtml():_EX_SUB==='weekly'?_exWeeklyHtml():_EX_SUB==='sup'?_exSupHtml():_EX_SUB==='bal'?_exBalHtml():_EX_SUB==='pics'?_exPicsHtml():_exStatusHtml();
+  el.innerHTML='<div class="section-title">🦺 مهندسين التنفيذ</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+(_exIsBoss()?_exBtn('boss','⭐ مختصر المدير'):'')+_exBtn('status','📊 الموقف التنفيذي')+_exBtn('weekly','🗓️ التقرير الأسبوعي')+_exBtn('sup','🚚 التوريدات (الأسبوعية أو اليومية)')+_exBtn('bal','📦 الرصيد')+_exBtn('pics','📸 صور الموقع')+(_exIsBoss()?_exBtn('assign','👷 توزيع القطع'):'')+'</div>'+body;}
 // ---------- توزيع القطع (معاذ بس) ----------
 function _exAssignHtml(){if(!_exIsBoss())return '<div style="color:var(--muted)">توزيع القطع لمعاذ بس.</div>';
   var plots=_exPlots();var engs=Object.keys(_EX.eng);
@@ -6859,6 +6859,35 @@ function _exBalAddItem(){if(!_exCan())return;var n=String((document.getElementBy
   try{localStorage.setItem(_BOQ_KEY,JSON.stringify(_BOQ_DATA));}catch(e){}try{addChangelog('الرصيد — '+_exPName(code)+' إضافة '+n);}catch(e){}_EX_BAL_CODE=code;renderExec();
   var m=document.getElementById('exBalMsg');if(m){m.textContent='✅ اتضاف '+n+' لـ '+_exPName(code)+' واتحفظ'+(bv?' برصيد '+bl:'')+'.';m.style.color='var(--green)';}}
 
+// ---------- r17x: 📸 صور الموقع — photos go straight to Moaz's Google Drive through his Apps Script; the app keeps only a small log ----------
+var _EX_PICS_BUSY=false;
+function _exPicsUrl(){var u=String((_EX.cfg||{}).photo_url||'');return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)?u:'';}
+function _exPicsHtml(){var url=_exPicsUrl();var boss=_exIsBoss();
+  var setup=boss?'<div class="form-section" style="margin-bottom:12px"><h3>🔧 لينك الرفع على درايفك (ليك إنت بس)</h3><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="exPicsUrl" value="'+_exEsc(url)+'" placeholder="https://script.google.com/macros/s/.../exec" style="'+_EX_FS+';flex:1;min-width:260px;direction:ltr"><button class="q-chip on" onclick="_exPicsSetUrl()">💾 احفظ</button></div><div id="exPicsUrlMsg" style="font-size:.74rem;margin-top:6px;color:'+(url?'var(--green)':'var(--muted)')+'">'+(url?'✓ الرفع متفعّل':'لسه مفيش لينك، فالرفع مقفول.')+'</div></div>':'';
+  if(!url)return setup+(boss?'':'<div class="chart-card" style="color:var(--muted)">رفع الصور لسه مش متفعّل. كلّم م. معاذ.</div>');
+  var P=_exPlots();if(!P.length)return setup+'<div class="chart-card" style="color:var(--muted)">مفيش قطع متوزعة'+(_exMine()?' عليك':'')+'.</div>';
+  return setup+'<div class="form-section"><h3>📸 ارفع صور الموقع</h3><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="exPicsPlot" style="'+_EX_FS+'">'+P.map(function(c){return '<option value="'+c+'">'+_exEsc(_exPName(c))+'</option>';}).join('')+'</select>'
+    +'<input id="exPicsFiles" type="file" accept="image/*" multiple style="'+_EX_FS+';max-width:260px"><input id="exPicsNote" placeholder="ملاحظة (اختياري)" style="'+_EX_FS+';flex:1;min-width:160px"><button class="q-chip on" onclick="_exPicsUpload()">⬆️ ارفع</button></div>'
+    +'<div id="exPicsMsg" style="font-size:.85rem;margin-top:10px;font-weight:700"></div></div>';}
+function _exPicsSetUrl(){if(!_exIsBoss())return;var v=String((document.getElementById('exPicsUrl')||{}).value||'').trim();var m=document.getElementById('exPicsUrlMsg');
+  if(v&&!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)){if(m){m.textContent='⚠ اللينك لازم يبدأ بـ https://script.google.com/macros/s/ ويخلص بـ /exec';m.style.color='var(--red)';}return;}
+  _EX.cfg=_EX.cfg||{};_EX.cfg.photo_url=v;_DB.ref('exec/cfg/photo_url').set(v||null).then(function(){_fbOk();}).catch(function(e){_fbErr('exec',e);});try{addChangelog('صور الموقع — '+(v?'تفعيل لينك الرفع':'قفل الرفع'));}catch(e){}renderExec();}
+function _exPicsShrink(file){return new Promise(function(res,rej){var rd=new FileReader();rd.onerror=rej;rd.onload=function(ev){var im=new Image();im.onerror=rej;im.onload=function(){var M=1600,w=im.width,h=im.height;if(w>M||h>M){var k=M/Math.max(w,h);w=Math.round(w*k);h=Math.round(h*k);}
+  var cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(im,0,0,w,h);res(cv.toDataURL('image/jpeg',0.7).split(',')[1]);};im.src=ev.target.result;};rd.readAsDataURL(file);});}
+function _exPicsUpload(){if(_EX_PICS_BUSY)return;var url=_exPicsUrl();var m=document.getElementById('exPicsMsg');var say=function(t,c){if(m){m.textContent=t;m.style.color=c||'var(--muted)';}};
+  var code=String((document.getElementById('exPicsPlot')||{}).value||'');var inp=document.getElementById('exPicsFiles');var files=inp&&inp.files?Array.prototype.slice.call(inp.files):[];var note=String((document.getElementById('exPicsNote')||{}).value||'').trim();
+  if(!url){say('رفع الصور لسه مش متفعّل.','var(--red)');return;}if(_exPlots().indexOf(code)<0){say('⚠ القطعة دي مش متوزعة عليك','var(--red)');return;}if(!files.length){say('⚠ اختار صورة الأول','var(--red)');return;}
+  var u=null;try{u=firebase.auth().currentUser;}catch(e){}if(!u){say('⚠ سجّل دخول تاني وجرّب','var(--red)');return;}
+  _EX_PICS_BUSY=true;var done=0;var plotName=_exPName(code);
+  u.getIdToken().then(function(tok){var chain=Promise.resolve();files.forEach(function(f,i){chain=chain.then(function(){say('⏳ جاري الرفع '+(i+1)+' من '+files.length);return _exPicsShrink(f);}).then(function(b64){
+      return fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:tok,plot:plotName,mime:'image/jpeg',data:b64,note:note})}).then(function(r){return r.json();});}).then(function(j){if(!j||!j.ok)throw new Error(j&&j.err||'fail');done++;});});
+    return chain;}).then(function(){var me=_tkMe();var id='p'+Date.now().toString(36);var rec={code:code,by:me,at:new Date().toISOString(),n:done};_EX.photos[id]=rec;_DB.ref('exec/photos/'+id).set(rec).catch(function(){});
+      if(inp)inp.value='';var ni=document.getElementById('exPicsNote');if(ni)ni.value='';say(done>1?'✅ تم رفع '+done+' صور بنجاح':'✅ تم رفع الصورة بنجاح','var(--green)');})
+   .catch(function(e){var t=String(e&&e.message||'');if(done){var me=_tkMe();var id='p'+Date.now().toString(36);var rec={code:code,by:me,at:new Date().toISOString(),n:done};_EX.photos[id]=rec;_DB.ref('exec/photos/'+id).set(rec).catch(function(){});}
+      say((done?'اترفع '+done+' من '+files.length+'، والباقي ':'')+(t==='auth'?'⚠ الرفع اترفض لأن حسابك مش معتمد':'⚠ الرفع موقف، جرّب تاني'),'var(--red)');})
+   .then(function(){_EX_PICS_BUSY=false;});}
+function _exPicsWeek(ws){var n=0,by={};Object.keys(_EX.photos||{}).forEach(function(k){var r=_EX.photos[k];if(r&&String(r.at||'').slice(0,10)>=ws){n+=(+r.n||0);var e=_exEngOf(r.code)||'-';by[e]=(by[e]||0)+(+r.n||0);}});return {n:n,by:by};}
+
 // r17g: the 📦 التوريدات tab now shows the daily supplies sheet (photo upload + typed rows), the same data the site engineers enter.
 // The old deliveries list can be wiped by the admin, with a backup first.
 function _exDelivOn(){if(window._EX_FORCE_EXEC)return false;var t=document.getElementById('tab-deliveries');return !!t&&!t.classList.contains('hidden');}
@@ -6951,8 +6980,8 @@ function renderCtrl(){var el=document.getElementById('tab-ctrl');if(!el)return;i
   var tk=A.tk;C.push(_ctCard('👥','أداء المكتب الفني',[_ctK(tk.S.open,'مهمة مفتوحة'),_ctK(tk.S.late,'متأخرة',tk.S.late?'var(--red)':'var(--green)'),_ctK(tk.doneMon,'خلصت الشهر ده','var(--green)'),_ctK(tk.S.onPct!=null?tk.S.onPct+'%':'—','في الميعاد')],
     tk.team.map(function(m){return {t:_ctDot(m.late?'red':m.open?'yellow':'green')+'<b>'+_ctE(m.n)+'</b>: '+m.open+' مفتوحة · '+m.late+' متأخرة · '+m.done+' خلصت الشهر ده',go:"_ctGo('tasks_mgr')"};}),[['توزيع المهام',"_ctGo('tasks_mgr')"],['مهامي',"_ctGo('tasks_my')"]]));
   // 5) execution engineers
-  var ex=A.ex;if(ex){var T=ex.tot;C.push(_ctCard('🦺','أداء مهندسين التنفيذ',[_ctK(T.n,'قطعة'),_ctK(T.avg+'%','متوسط الإنجاز','var(--accent2)'),_ctK(T.late,'متأخرة',T.late?'var(--red)':'var(--green)'),_ctK(T.rep+' / '+T.n,'تقارير الأسبوع'),_ctK(_mxFmt(T.supV),'قيمة توريدات الأسبوع')],
-    ex.rows.filter(function(r){return r.id!=='-'||r.n;}).map(function(r){return {t:_ctDot(r.late?'red':r.rep<r.n?'yellow':'green')+'<b>'+_ctE(r.name)+'</b>: '+r.n+' قطعة · '+r.avg+'%'+(r.dev!=null?' ('+(r.dev>0?'+':'')+r.dev+' عن الخطة)':'')+' · تقارير '+r.rep+'/'+r.n+(r.issues?' · '+r.issues+' معوقات':''),go:"_ctGo('exec','boss')"};}),[['مختصر المدير',"_ctGo('exec','boss')"],['التوريدات',"_ctGo('exec','sup')"]],'لسه مفيش قطع متوزعة على مهندسين.'));}
+  var ex=A.ex;if(ex){var T=ex.tot;var PW={n:0,by:{}};try{PW=_exPicsWeek(ex.ws);}catch(e){}C.push(_ctCard('🦺','أداء مهندسين التنفيذ',[_ctK(T.n,'قطعة'),_ctK(T.avg+'%','متوسط الإنجاز','var(--accent2)'),_ctK(T.late,'متأخرة',T.late?'var(--red)':'var(--green)'),_ctK(T.rep+' / '+T.n,'تقارير الأسبوع'),_ctK(_mxFmt(T.supV),'قيمة توريدات الأسبوع'),_ctK(PW.n,'صور الأسبوع')],
+    ex.rows.filter(function(r){return r.id!=='-'||r.n;}).map(function(r){return {t:_ctDot(r.late?'red':r.rep<r.n?'yellow':'green')+'<b>'+_ctE(r.name)+'</b>: '+r.n+' قطعة · '+r.avg+'%'+(r.dev!=null?' ('+(r.dev>0?'+':'')+r.dev+' عن الخطة)':'')+' · تقارير '+r.rep+'/'+r.n+(r.issues?' · '+r.issues+' معوقات':'')+' · صور '+(PW.by[r.id]||0),go:"_ctGo('exec','boss')"};}),[['مختصر المدير',"_ctGo('exec','boss')"],['التوريدات',"_ctGo('exec','sup')"]],'لسه مفيش قطع متوزعة على مهندسين.'));}
   // 6) warehouses
   var wh=A.wh;C.push(_ctCard('🏭','مخازن المشاريع',[_ctK(wh.crit,'تحت الحد / بالسالب',wh.crit?'var(--red)':'var(--green)'),_ctK(wh.near,'قريب من الحد','var(--yellow)'),_ctK(wh.openP,'طلب شراء مفتوح'),_ctK(wh.lateP.length,'متأخر +7 أيام',wh.lateP.length?'var(--yellow)':'var(--green)')],
     wh.sh.slice(0,5).map(function(x){return {t:_ctDot(x.lvl>=2?'red':'yellow')+'<b>'+_ctE(x.n)+'</b>: رصيد '+_mxFmt(x.b)+' '+_ctE(x.u)+' — '+_ctE(x.st),go:"_ctGo('warehouse')"};}),[['المخازن',"_ctGo('warehouse')"],['طلبات الشراء',"_ctGo('purchases')"]],'✅ مفيش عجز في المخازن.'));
