@@ -6590,7 +6590,7 @@ function _exEngSel(id,sel,extra){if(_exMine()){var me=_exMyId();return '<select 
 function _exXlBtn(fn){return '<button onclick="'+fn+'" style="background:rgba(34,197,94,.12);border:1px solid var(--green);color:var(--green);border-radius:8px;padding:5px 14px;font-size:.78rem;font-family:Cairo,sans-serif;cursor:pointer">📤 تصدير Excel</button>';}
 function renderExec(){if(typeof _exDelivOn==='function'&&_exDelivOn()){_exDelivRender();return;}var el=document.getElementById('tab-exec');if(!el)return;_exInit();var _dh=document.getElementById('exDelivHost');if(_dh)_dh.innerHTML='';if(_exMine()){var _me=_exMyId();_EX_F.eng=_me;if(!_me){el.innerHTML='<div class="section-title">🦺 مهندسين التنفيذ</div><div class="chart-card" style="color:var(--muted);font-size:.85rem">حسابك لسه مش متربط باسمك في توزيع القطع، فمش هيظهرلك قطع. كلّم م. معاذ يربطه.</div>';return;}}if(!_EX_SUB||(_EX_SUB==='boss'&&!_exIsBoss())||(_EX_SUB==='assign'&&!_exIsBoss()))_EX_SUB=_exIsBoss()?'boss':'status';
   var body=_EX_SUB==='boss'?_exBossHtml():_EX_SUB==='assign'?_exAssignHtml():_EX_SUB==='weekly'?_exWeeklyHtml():_EX_SUB==='sup'?_exSupHtml():_EX_SUB==='bal'?_exBalHtml():_exStatusHtml();
-  el.innerHTML='<div class="section-title">🦺 مهندسين التنفيذ</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+(_exIsBoss()?_exBtn('boss','⭐ مختصر المدير'):'')+_exBtn('status','📊 الموقف التنفيذي')+_exBtn('weekly','🗓️ التقرير الأسبوعي')+_exBtn('sup','🚚 التوريدات اليومية')+_exBtn('bal','📦 الرصيد')+(_exIsBoss()?_exBtn('assign','👷 توزيع القطع'):'')+'</div>'+body;}
+  el.innerHTML='<div class="section-title">🦺 مهندسين التنفيذ</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+(_exIsBoss()?_exBtn('boss','⭐ مختصر المدير'):'')+_exBtn('status','📊 الموقف التنفيذي')+_exBtn('weekly','🗓️ التقرير الأسبوعي')+_exBtn('sup','🚚 التوريدات (الأسبوعية أو اليومية)')+_exBtn('bal','📦 الرصيد')+(_exIsBoss()?_exBtn('assign','👷 توزيع القطع'):'')+'</div>'+body;}
 // ---------- توزيع القطع (معاذ بس) ----------
 function _exAssignHtml(){if(!_exIsBoss())return '<div style="color:var(--muted)">توزيع القطع لمعاذ بس.</div>';
   var plots=_exPlots();var engs=Object.keys(_EX.eng);
@@ -6693,7 +6693,7 @@ function _exSupFormHtml(){var P=_EX_PEND||(_EX_PEND={date:_exToday(),code:'',img
     +'<td><input '+ci+' inputmode="decimal" value="'+_exEsc(r.price||'')+'" onchange="_exPendSet('+i+',\'price\',this.value)"></td>'
     +'<td><select '+ci+' onchange="_exPendSet('+i+',\'band\',this.value)">'+bandOpts(r.band||'')+'</select></td>'
     +'<td><input '+ci+' value="'+_exEsc(r.supplier||'')+'" onchange="_exPendSet('+i+',\'supplier\',this.value)"></td></tr>';}).join('');
-  return '<div class="form-section" style="margin-bottom:14px"><h3>📄 بيان التوريدات اليومية</h3>'
+  return '<div class="form-section" style="margin-bottom:14px"><h3>📄 بيان التوريدات (الأسبوعية أو اليومية)</h3>'
     +'<div style="font-size:.74rem;color:var(--muted);margin-bottom:8px">ارفع صورة الورقة واختار القطعة، واكتب السطور جنب الصورة. اللي هتسيب رقم القطعة فيه فاضي بيتسكن على القطعة اللي فوق، والتاريخ الفاضي بياخد تاريخ الورقة. وتقدر تلصق السطور من Excel مرة واحدة.</div>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><select style="'+_EX_FS+'" onchange="_EX_PEND.code=this.value">'+plotOpts+'</select>'
     +'<label style="font-size:.78rem">تاريخ الورقة <input type="date" style="'+_EX_FS+'" value="'+_exEsc(P.date)+'" onchange="_EX_PEND.date=this.value"></label>'
@@ -6860,7 +6860,7 @@ function _exDelivRender(){var t=document.getElementById('tab-deliveries');if(!t)
   Array.prototype.forEach.call(t.children,function(c){if(c!==h)c.style.display='none';});
   var ex=document.getElementById('tab-exec');if(ex)ex.innerHTML='';
   var _prevSub=_EX_SUB;_EX_SUB='sup';
-  h.innerHTML='<div class="section-title">📦 التوريدات</div><div style="font-size:.76rem;color:var(--muted);margin-bottom:10px">التوريدات بتتسجل من صورة بيان التوريدات اليومية أو بالكتابة في الخانات، وهي نفسها اللي بيسجلها مهندسين التنفيذ.</div>'+_dlWipeBar()+(_exCan()?_exSupHtml():'<div style="color:var(--muted)">مش متاح لحسابك.</div>');
+  h.innerHTML='<div class="section-title">📦 التوريدات</div><div style="font-size:.76rem;color:var(--muted);margin-bottom:10px">التوريدات بتتسجل من صورة بيان التوريدات (الأسبوعي أو اليومي) أو بالكتابة في الخانات، وهي نفسها اللي بيسجلها مهندسين التنفيذ.</div>'+_dlWipeBar()+(_exCan()?_exSupHtml():'<div style="color:var(--muted)">مش متاح لحسابك.</div>');
   _EX_SUB=_prevSub;return true;}
 function _dlWipeBar(){if(window._CURRENT_ROLE!=='admin')return '';var n=(_DELIVERIES||[]).length;var bk=null;try{bk=JSON.parse(localStorage.getItem('nile_deliveries_wipe_backup')||'null');}catch(e){}
   if(!n)return bk?'<div style="font-size:.74rem;color:var(--muted);margin-bottom:10px">التوريدات القديمة اتمسحت يوم '+_exEsc(String(bk.ts||'').slice(0,10))+'. <a href="javascript:void 0" onclick="_dlWipeUndo()">↩️ رجّعها</a></div>':'';
