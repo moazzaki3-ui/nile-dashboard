@@ -2579,8 +2579,10 @@ function savePurchaseOrder(){
   const delivDate=(document.getElementById('poDelivDate')||{}).value||'';
   if(!item||!proj){const m=document.getElementById('poMsg');if(m){m.style.color='var(--red)';m.textContent='يجب إدخال المشروع والبند';setTimeout(()=>{try{m.textContent='';}catch(e){}},3000);}return;}
   const id=_PO_EDIT_ID||('PO-'+Date.now());
-  const entry={id,project:proj,item,qty,unit,requestDate:reqDate,deliveryDate:delivDate,status,supplier:suppl,notes,requestedBy:window._CURRENT_USER||'',updatedAt:new Date().toLocaleDateString('ar-EG')};
+  const entry={id,project:proj,item,qty,unit,requestDate:reqDate,deliveryDate:delivDate,status,supplier:suppl,notes,requestedBy:((_PURCHASES_DATA[_PO_EDIT_ID||'']||{}).requestedBy)||(typeof _tkMe==='function'?_tkMe():''),updatedAt:new Date().toLocaleDateString('ar-EG')};
+  (function(){var o=_PURCHASES_DATA[id];if(o){if(o.whItem)entry.whItem=o.whItem;if(o.fromDraft)entry.fromDraft=o.fromDraft;}})();
   _DB.ref('/purchase_orders/'+id).set(entry).then(()=>{
+    _PURCHASES_DATA[id]=entry;try{_poWhSync(id);}catch(e){console.error('poWh',e);}
     _fbOk();_PO_EDIT_ID=null;
     ['poProject','poItem','poQty','poUnit','poReqDate','poSupplier','poNotes','poDelivDate'].forEach(i=>{const el=document.getElementById(i);if(el)el.value='';});
     const ps=document.getElementById('poStatus');if(ps)ps.value='تم الطلب';
@@ -2602,6 +2604,7 @@ function editPurchaseOrder(id){
 }
 
 function deletePurchaseOrder(id){
+  try{_poDelWithWh(id);}catch(e){}
   _DB.ref('/purchase_orders/'+id).remove().then(()=>_fbOk()).catch(e=>_fbErr('del_po',e));
 }
 
@@ -2611,8 +2614,9 @@ function updatePoStatus(id,val){
   if(val==='تم التوريد'){upd.deliveryDate=today;}
   _DB.ref('/purchase_orders/'+id).update(upd).then(()=>{
     _fbOk();
-    // ===== AUTO-SYNC TO WAREHOUSE =====
-    if(val==='تم التوريد'){
+    // ===== AUTO-SYNC TO WAREHOUSE (r17af) =====
+    try{var _pp=_PURCHASES_DATA[id];if(_pp){_pp.status=val;if(upd.deliveryDate)_pp.deliveryDate=upd.deliveryDate;}if(_poWhSync(id)&&val==='تم التوريد'){const m=document.getElementById('poMsg');if(m){m.style.color='var(--green)';m.textContent='✅ تم التوريد وتسجيل الرصيد في المخزن';setTimeout(()=>{try{m.textContent='';}catch(e){}},3500);}}}catch(e){console.error('poWh',e);}
+    if(false){
       const po=_PURCHASES_DATA[id];
       if(po&&!_WAREHOUSE_DATA.some(w=>w.fromPO===id)){ // add once only
         const whEntry={
@@ -2673,8 +2677,9 @@ function importPurchasesExcel(e){
         if(!item)return;
         const id='PO-'+Date.now()+'-'+(count++);
         const entry={id,project:proj,item,qty:row['الكمية']||row['كمية']||'',unit:row['الوحدة']||row['وحدة']||'',requestDate:row['تاريخ الطلب']||'',deliveryDate:row['تاريخ التوريد']||'',status:row['الحالة']||'تم الطلب',supplier:row['المورد']||'',notes:row['ملاحظات']||'',requestedBy:'import',updatedAt:new Date().toLocaleDateString('ar-EG')};
-        _DB.ref('/purchase_orders/'+id).set(entry);
+        _DB.ref('/purchase_orders/'+id).set(entry);_PURCHASES_DATA[id]=entry;try{if(_poWhSync(id,true))window.__poImpWh=1;}catch(e){}
       });
+      if(window.__poImpWh){window.__poImpWh=0;_saveWarehouseData();}
       const m=document.getElementById('poMsg');if(m){m.style.color='var(--green)';m.textContent='✓ تم استيراد '+count+' طلب';setTimeout(()=>{try{m.textContent='';}catch(e){}},3000);}
     }catch(err){const m=document.getElementById('poMsg');if(m){m.style.color='var(--red)';m.textContent='خطأ في قراءة الملف';}}
   };
@@ -2858,7 +2863,7 @@ ${_PO_KPI?`<div style="display:flex;align-items:center;gap:10px;margin-bottom:10
   </tbody>
 </table>
 </div>`;
-  document.getElementById('tab-purchases').innerHTML=html;try{_prdMount();}catch(e){console.error('prd',e);}try{_rcMount();}catch(e){console.error('rc',e);}
+  document.getElementById('tab-purchases').innerHTML=html;try{_prdMount();}catch(e){console.error('prd',e);}try{_rcMount();}catch(e){console.error('rc',e);}try{_poEnhance();}catch(e){}
   // استرجاع focus بعد الـ rebuild
   if(_poActiveId==='poFilterProj'){
     var _rp=document.getElementById('poFilterProj');
@@ -4941,7 +4946,10 @@ function _getWhAlerts(){
 
 function _saveWarehouseData(){
   const obj={};_WAREHOUSE_DATA.forEach((d,i)=>{obj['wh'+d.id]=d;});
-  _DB.ref('warehouse').set(Object.keys(obj).length?obj:null).then(()=>_fbOk()).catch(e=>_fbErr('warehouse_data',e));
+  // r17af: write only what changed, so one save never wipes entries someone else added
+  const snap=window._WH_SNAP;const up={};Object.keys(obj).forEach(k=>{if(!snap||_whStable(snap[k])!==_whStable(obj[k]))up['warehouse/'+k]=obj[k];});
+  if(snap)Object.keys(snap).forEach(k=>{if(!obj[k])up['warehouse/'+k]=null;});
+  if(Object.keys(up).length)_DB.ref().update(up).then(()=>_fbOk()).catch(e=>_fbErr('warehouse_data',e));
   try{localStorage.setItem(_WH_KEY,JSON.stringify(_WAREHOUSE_DATA));}catch(e){}
 }
 function _initWarehouseListener(){
@@ -4949,6 +4957,7 @@ function _initWarehouseListener(){
   _DB.ref('warehouse').on('value',function(snap){
     _fbOk();
     const v=snap.val();
+    window._WH_SNAP=v?JSON.parse(JSON.stringify(v)):{};
     _WAREHOUSE_DATA=v?Object.values(v).sort((a,b)=>b.id-a.id):[];
     try{localStorage.setItem(_WH_KEY,JSON.stringify(_WAREHOUSE_DATA));}catch(e){}
     const tab=document.getElementById('tab-warehouse');
@@ -7124,17 +7133,50 @@ function _rcHtml(){if(!_rcCan())return '';var E=function(s){return String(s==nul
   if(!_RC_OPEN)return '<div style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin-bottom:18px">'+head+'</div>';
   var D=_RC_LAST=_rcData();var k=function(v,l,c){return '<div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 14px;text-align:center;min-width:110px"><div style="font-size:1.2rem;font-weight:800;color:'+c+'">'+v+'</div><div style="font-size:.7rem;color:var(--muted)">'+l+'</div></div>';};
   var rows=D.missing.slice().sort(function(a,b){return String(b.p.deliveryDate||'').localeCompare(String(a.p.deliveryDate||''));}).slice(0,300).map(function(m,i){var p=m.p;
-    return '<tr style="border-top:1px solid var(--border)"><td style="text-align:center;color:var(--muted)">'+(i+1)+'</td><td style="font-weight:700">'+E(p.item)+'</td><td style="text-align:center">'+E(p.qty)+' '+E(p.unit)+'</td><td>'+E(p.project)+'</td><td style="text-align:center">'+E(p.deliveryDate)+'</td>'
-      +'<td style="text-align:center;color:'+(m.exact?'var(--green)':'var(--yellow)')+'">'+(m.exact?'✓ موجود':'مش موجود')+'</td><td style="font-size:.76rem;color:var(--muted)">'+(m.exact?'':E(m.best||'—'))+'</td><td style="text-align:center;font-size:.76rem;color:'+(m.man?'var(--yellow)':'var(--muted)')+'">'+(m.man?'⚠ فيه توريد يدوي '+E(m.man.date||''):'—')+'</td></tr>';}).join('');
+    var on=(parseFloat(p.qty)>0)&&!m.man;var nm=m.exact?p.item:(m.best||p.item);
+    return '<tr style="border-top:1px solid var(--border)"><td style="text-align:center"><input type="checkbox" class="rcChk" data-po="'+E(p.id)+'"'+(on?' checked':'')+(parseFloat(p.qty)>0?'':' disabled')+'></td><td style="font-weight:700">'+E(p.item)+'</td><td style="text-align:center">'+E(p.qty)+' '+E(p.unit)+'</td><td>'+E(p.project)+'</td><td style="text-align:center">'+E(p.deliveryDate)+'</td>'
+      +'<td style="text-align:center;color:'+(m.exact?'var(--green)':'var(--yellow)')+'">'+(m.exact?'✓ موجود':'مش موجود')+'</td><td style="font-size:.76rem;color:var(--muted)">'+(m.exact?'':E(m.best||'—'))+'</td><td style="text-align:center;font-size:.76rem;color:'+(m.man?'var(--yellow)':'var(--muted)')+'">'+(m.man?'⚠ فيه توريد يدوي '+E(m.man.date||''):'—')+'</td><td><input class="rcName" data-po="'+E(p.id)+'" list="rcNames" value="'+E(nm)+'" style="width:210px;background:var(--bg);border:1px solid '+(m.exact?'var(--border)':'var(--yellow)')+';color:#e2e8f0;border-radius:6px;padding:4px 6px;font-family:Cairo,sans-serif;font-size:.76rem"></td></tr>';}).join('');
   return '<div style="background:var(--card);border:1px solid rgba(56,189,248,.45);border-radius:12px;padding:14px 16px;margin-bottom:18px">'+head
     +'<div style="font-size:.74rem;color:var(--muted);margin:6px 0 10px">قراءة بس، مش بتغيّر أي بيانات. بتقارن كل طلب حالته "تم التوريد" بحركات التوريد في المخزن.</div>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">'+k(D.del,'طلبات حالتها تم التوريد','var(--accent2)')+k(D.posted,'دخلت المخزن','var(--green)')+k(D.missing.length,'مدخلتش المخزن',D.missing.length?'var(--red)':'var(--green)')
       +k(D.noName,'منهم اسمها مش موجود في المخزن','var(--yellow)')+k(D.manual,'منهم احتمال اتسجلت يدوي','var(--yellow)')+k(D.noQty,'منهم من غير كمية','var(--muted)')+k(D.postedBad.length,'دخلت بكمية مختلفة عن الطلب','var(--muted)')+'</div>'
-    +(D.missing.length?'<div style="margin-bottom:6px"><button class="q-chip" onclick="_rcExport()">⬇ Excel باللي مدخلش</button></div><div style="overflow-x:auto;max-height:420px;overflow-y:auto"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr><th>#</th><th>البند في الطلب</th><th>الكمية</th><th>المشروع</th><th>تاريخ التوريد</th><th>الاسم في المخزن</th><th>أقرب اسم في المخزن</th><th>توريد يدوي؟</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+    +(D.missing.length?'<div style="font-size:.76rem;color:var(--muted);margin-bottom:6px">راجع عمود "يدخل المخزن باسم": المتعلّم بالأصفر اسمه مش موجود في المخزن وده أقرب اسم ليه، غيّره لو غلط. اللي فيه توريد يدوي أو من غير كمية مش متعلّم عليه.</div><div style="margin-bottom:6px;display:flex;gap:6px;flex-wrap:wrap"><button class="q-chip" style="color:var(--green)" onclick="_rcPost()">📥 دخّل المتعلّم عليه في المخزن</button><button class="q-chip" onclick="_rcExport()">⬇ Excel باللي مدخلش</button></div><datalist id="rcNames">'+_poItemNames().map(function(n){return '<option value="'+E(n)+'">';}).join('')+'</datalist><div style="overflow-x:auto;max-height:420px;overflow-y:auto"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr><th><input type="checkbox" checked onclick="[].slice.call(document.querySelectorAll(\'.rcChk:not([disabled])\')).forEach(function(x){x.checked=this.checked;},this)" title="الكل"></th><th>البند في الطلب</th><th>الكمية</th><th>المشروع</th><th>تاريخ التوريد</th><th>الاسم في المخزن</th><th>أقرب اسم في المخزن</th><th>توريد يدوي؟</th><th>يدخل المخزن باسم</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
       :'<div style="color:var(--green);font-size:.82rem">✅ كل الطلبات المتوردة داخلة المخزن.</div>')+'</div>';}
 function _rcMount(){var t=document.getElementById('tab-purchases');if(!t)return;var h=document.getElementById('rcHost');
   if(!h){h=document.createElement('div');h.id='rcHost';var p=document.getElementById('prdHost');if(p&&p.nextSibling)t.insertBefore(h,p.nextSibling);else if(p)t.appendChild(h);else{var st=t.querySelector('.section-title');if(st&&st.nextSibling)t.insertBefore(h,st.nextSibling);else t.insertBefore(h,t.firstChild);}}
   h.innerHTML=_rcHtml();}
+
+function _rcPost(){if(!_rcCan())return;var names={};[].slice.call(document.querySelectorAll('.rcName')).forEach(function(x){names[x.getAttribute('data-po')]=x.value.trim();});
+  var ids=[].slice.call(document.querySelectorAll('.rcChk:checked')).map(function(x){return x.getAttribute('data-po');}).filter(function(id){var p=(_PURCHASES_DATA||{})[id];return p&&p.status==='تم التوريد'&&!(_WAREHOUSE_DATA||[]).some(function(w){return w&&w.fromPO===id;});});
+  if(!ids.length){alert('مفيش طلبات متعلّم عليها');return;}
+  var bad=ids.filter(function(id){return !names[id];});if(bad.length){alert('فيه '+bad.length+' طلب من غير اسم مخزن');return;}
+  if(!confirm('هتدخّل '+ids.length+' طلب في المخزن بتاريخ توريدهم. تكمل؟'))return;
+  var up={};ids.forEach(function(id){var p=_PURCHASES_DATA[id];var nm=names[id];if(nm!==p.item){p.whItem=nm;up['purchase_orders/'+id+'/whItem']=nm;}_WAREHOUSE_DATA.unshift(_poWhEntry(p,nm,true));});
+  if(Object.keys(up).length)_DB.ref().update(up).then(function(){_fbOk();}).catch(function(e){_fbErr('purchase_orders',e);});
+  _saveWarehouseData();_rcMount();alert('✅ اتدخّل '+ids.length+' طلب في المخزن');}
+
+// ---------- r17af: delivered purchase orders post to the warehouse whichever way they are marked ----------
+function _whStable(o){if(o===null||typeof o!=='object')return JSON.stringify(o);if(Array.isArray(o))return '['+o.map(_whStable).join(',')+']';
+  return '{'+Object.keys(o).filter(function(k){return o[k]!==undefined;}).sort().map(function(k){return JSON.stringify(k)+':'+_whStable(o[k]);}).join(',')+'}';}
+function _poDateAr(iso){var d=iso?new Date(iso):new Date();if(isNaN(d))d=new Date();return d.toLocaleDateString('ar-EG');}
+function _whUnitOf(name){var n=String(name||'').trim().toLowerCase(),c={};(_WAREHOUSE_DATA||[]).forEach(function(w){if(w&&String(w.item||'').trim().toLowerCase()===n&&w.unit)c[w.unit]=(c[w.unit]||0)+1;});
+  var best='',bn=0;Object.keys(c).forEach(function(u){if(c[u]>bn){bn=c[u];best=u;}});if(!best&&typeof _MIN_STOCK!=='undefined')_MIN_STOCK.forEach(function(m){if(!best&&String(m.name).trim().toLowerCase()===n)best=m.unit||'';});return best;}
+function _poWhEntry(po,name,late){var sess=window._CURRENT_SESSION||{};var item=name||po.whItem||po.item||'';var unit=_whUnitOf(item)||po.unit||'';var q=parseFloat(po.qty)||0;var uc=0;try{uc=_getWhAvgCost(item,unit)||0;}catch(e){}
+  return {id:Date.now()+Math.floor(Math.random()*1000),type:'توريد',item:item,qty:q,unit:unit,avgCost:uc,totalVal:uc*q,project:po.project||'—',supplier:po.supplier||'—',
+    note:'📦 من طلب شراء #'+String(po.id).slice(-6)+(late?' (تسجيل متأخر)':'')+(po.notes?(' — '+po.notes):''),date:_poDateAr(po.deliveryDate),user:sess.name||sess.username||'—',ts:new Date().toISOString(),fromPO:po.id};}
+// keep one warehouse receipt per delivered order, matching its quantity; remove it if the order is no longer delivered
+function _poWhSync(id,noSave){var po=(_PURCHASES_DATA||{})[id];var ex=(_WAREHOUSE_DATA||[]).filter(function(w){return w&&w.fromPO===id;});var ch=false;
+  if(po&&po.status==='تم التوريد'){var q=parseFloat(po.qty)||0;
+    if(!ex.length){if(q>0){_WAREHOUSE_DATA.unshift(_poWhEntry(po));ch=true;}}
+    else{var w=ex[0];if(Math.abs((+w.qty||0)-q)>0.0001&&q>0){w.qty=q;w.totalVal=(+w.avgCost||0)*q;ch=true;}if(po.whItem&&w.item!==po.whItem){w.item=po.whItem;w.unit=_whUnitOf(po.whItem)||w.unit;ch=true;}}}
+  else if(ex.length){_WAREHOUSE_DATA=_WAREHOUSE_DATA.filter(function(w){return !(w&&w.fromPO===id);});ch=true;}
+  if(ch&&!noSave)_saveWarehouseData();return ch;}
+function _poDelWithWh(id){var ex=(_WAREHOUSE_DATA||[]).filter(function(w){return w&&w.fromPO===id;});
+  if(ex.length&&confirm('الطلب ده داخل المخزن بكمية '+ex[0].qty+' '+(ex[0].unit||'')+'. تشيل الكمية دي من المخزن كمان؟')){_WAREHOUSE_DATA=_WAREHOUSE_DATA.filter(function(w){return !(w&&w.fromPO===id);});_saveWarehouseData();}}
+function _poItemNames(){var s={};(_WAREHOUSE_DATA||[]).forEach(function(w){if(w&&w.item)s[String(w.item).trim()]=1;});if(typeof _MIN_STOCK!=='undefined')_MIN_STOCK.forEach(function(m){s[String(m.name).trim()]=1;});return Object.keys(s).sort(function(a,b){return a.localeCompare(b,'ar');});}
+function _poEnhance(){var i=document.getElementById('poItem');if(!i)return;var t=document.getElementById('tab-purchases');var dl=document.getElementById('poItemNames');
+  if(!dl){dl=document.createElement('datalist');dl.id='poItemNames';t.appendChild(dl);}dl.innerHTML=_poItemNames().map(function(n){return '<option value="'+String(n).replace(/"/g,'&quot;')+'">';}).join('');
+  i.setAttribute('list','poItemNames');i.setAttribute('placeholder','اختار من أسامي المخزن أو اكتب اسم جديد');}
 
 function renderInvoices(){
   _initInvoicesListener();
