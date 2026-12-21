@@ -591,7 +591,7 @@ function openProjectHub(code){
 
 // ---- Alerts on the portfolio page ----
 function _renderAlerts(){try{_acRenderPortCard();}catch(e){}
-  var box=document.getElementById('alertsPanel');if(!box)return;
+  var box=document.getElementById('alertsPanel');if(!box)return;box.innerHTML='';box.style.display='none';return; // r17v
   var items=[];
   // 1) projects behind plan by more than 5 points
   var late=ACTIVE_CODES.map(function(c){var u=UPDATES.find(function(x){return x.code===c;});if(!u)return null;var pl=_plannedPct(u);if(pl==null)return null;var d=(u.pct||0)-pl;return d<-5?{c:c,n:u.name||_projName(c),a:u.pct||0,pl:pl,d:d}:null;}).filter(Boolean).sort(function(a,b){return a.d-b.d;});
