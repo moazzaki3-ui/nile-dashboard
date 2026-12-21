@@ -6866,25 +6866,28 @@ function _exPicsHtml(){var url=_exPicsUrl();var boss=_exIsBoss();
   var setup=boss?'<div class="form-section" style="margin-bottom:12px"><h3>🔧 لينك الرفع على درايفك (ليك إنت بس)</h3><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="exPicsUrl" value="'+_exEsc(url)+'" placeholder="https://script.google.com/macros/s/.../exec" style="'+_EX_FS+';flex:1;min-width:260px;direction:ltr"><button class="q-chip on" onclick="_exPicsSetUrl()">💾 احفظ</button></div><div id="exPicsUrlMsg" style="font-size:.74rem;margin-top:6px;color:'+(url?'var(--green)':'var(--muted)')+'">'+(url?'✓ الرفع متفعّل':'لسه مفيش لينك، فالرفع مقفول.')+'</div></div>':'';
   if(!url)return setup+(boss?'':'<div class="chart-card" style="color:var(--muted)">رفع الصور لسه مش متفعّل. كلّم م. معاذ.</div>');
   var P=_exPlots();if(!P.length)return setup+'<div class="chart-card" style="color:var(--muted)">مفيش قطع متوزعة'+(_exMine()?' عليك':'')+'.</div>';
-  return setup+'<div class="form-section"><h3>📸 ارفع صور الموقع</h3><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="exPicsPlot" style="'+_EX_FS+'">'+P.map(function(c){return '<option value="'+c+'">'+_exEsc(_exPName(c))+'</option>';}).join('')+'</select>'
-    +'<input id="exPicsFiles" type="file" accept="image/*" multiple style="'+_EX_FS+';max-width:260px"><input id="exPicsNote" placeholder="ملاحظة (اختياري)" style="'+_EX_FS+';flex:1;min-width:160px"><button class="q-chip on" onclick="_exPicsUpload()">⬆️ ارفع</button></div>'
-    +'<div id="exPicsMsg" style="font-size:.85rem;margin-top:10px;font-weight:700"></div></div>';}
+  var cards=P.map(function(c){var k=c.replace(/[^\w]/g,'');var loc=_exLoc(c);
+    return '<div class="chart-card" style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b style="font-size:1rem">'+_exEsc(_exPName(c))+'</b><span style="font-size:.72rem;color:var(--muted)">'+_exEsc(loc)+'</span></div>'
+      +'<input id="exPicsNote_'+k+'" placeholder="ملاحظة (اختياري)" style="'+_EX_FS+'">'
+      +'<label class="q-chip on" style="text-align:center;cursor:pointer;padding:10px">📷 ارفع صور '+_exEsc(_exPName(c))+'<input id="exPicsFiles_'+k+'" type="file" accept="image/*" multiple style="display:none" onchange="_exPicsUpload(\''+c+'\')"></label>'
+      +'<div id="exPicsMsg_'+k+'" style="font-size:.82rem;font-weight:700;min-height:1em"></div></div>';}).join('');
+  return setup+'<div style="font-size:.76rem;color:var(--muted);margin-bottom:10px">اضغط على زرار القطعة واختار الصور، وهتترفع على طول.</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:12px">'+cards+'</div>';}
 function _exPicsSetUrl(){if(!_exIsBoss())return;var v=String((document.getElementById('exPicsUrl')||{}).value||'').trim();var m=document.getElementById('exPicsUrlMsg');
   if(v&&!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)){if(m){m.textContent='⚠ اللينك لازم يبدأ بـ https://script.google.com/macros/s/ ويخلص بـ /exec';m.style.color='var(--red)';}return;}
   _EX.cfg=_EX.cfg||{};_EX.cfg.photo_url=v;_DB.ref('exec/cfg/photo_url').set(v||null).then(function(){_fbOk();}).catch(function(e){_fbErr('exec',e);});try{addChangelog('صور الموقع — '+(v?'تفعيل لينك الرفع':'قفل الرفع'));}catch(e){}renderExec();}
 function _exPicsShrink(file){return new Promise(function(res,rej){var rd=new FileReader();rd.onerror=rej;rd.onload=function(ev){var im=new Image();im.onerror=rej;im.onload=function(){var M=1600,w=im.width,h=im.height;if(w>M||h>M){var k=M/Math.max(w,h);w=Math.round(w*k);h=Math.round(h*k);}
   var cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(im,0,0,w,h);res(cv.toDataURL('image/jpeg',0.7).split(',')[1]);};im.src=ev.target.result;};rd.readAsDataURL(file);});}
-function _exPicsUpload(){if(_EX_PICS_BUSY)return;var url=_exPicsUrl();var m=document.getElementById('exPicsMsg');var say=function(t,c){if(m){m.textContent=t;m.style.color=c||'var(--muted)';}};
-  var code=String((document.getElementById('exPicsPlot')||{}).value||'');var inp=document.getElementById('exPicsFiles');var files=inp&&inp.files?Array.prototype.slice.call(inp.files):[];var note=String((document.getElementById('exPicsNote')||{}).value||'').trim();
-  if(!url){say('رفع الصور لسه مش متفعّل.','var(--red)');return;}if(_exPlots().indexOf(code)<0){say('⚠ القطعة دي مش متوزعة عليك','var(--red)');return;}if(!files.length){say('⚠ اختار صورة الأول','var(--red)');return;}
+function _exPicsUpload(code){var url=_exPicsUrl();var k=String(code||'').replace(/[^\w]/g,'');var m=document.getElementById('exPicsMsg_'+k);var say=function(t,c){if(m){m.textContent=t;m.style.color=c||'var(--muted)';}};
+  var inp=document.getElementById('exPicsFiles_'+k);var files=inp&&inp.files?Array.prototype.slice.call(inp.files):[];var ni=document.getElementById('exPicsNote_'+k);var note=String(ni&&ni.value||'').trim();
+  if(_EX_PICS_BUSY){say('⏳ استنى الرفع اللي شغال يخلص','var(--yellow)');return;}
+  if(!url){say('رفع الصور لسه مش متفعّل.','var(--red)');return;}if(_exPlots().indexOf(code)<0){say('⚠ القطعة دي مش متوزعة عليك','var(--red)');return;}if(!files.length)return;
   var u=null;try{u=firebase.auth().currentUser;}catch(e){}if(!u){say('⚠ سجّل دخول تاني وجرّب','var(--red)');return;}
   _EX_PICS_BUSY=true;var done=0;var plotName=_exPName(code);
+  var log=function(){if(!done)return;var id='p'+Date.now().toString(36);var rec={code:code,by:_tkMe(),at:new Date().toISOString(),n:done};_EX.photos[id]=rec;_DB.ref('exec/photos/'+id).set(rec).catch(function(){});};
   u.getIdToken().then(function(tok){var chain=Promise.resolve();files.forEach(function(f,i){chain=chain.then(function(){say('⏳ جاري الرفع '+(i+1)+' من '+files.length);return _exPicsShrink(f);}).then(function(b64){
       return fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:tok,plot:plotName,mime:'image/jpeg',data:b64,note:note})}).then(function(r){return r.json();});}).then(function(j){if(!j||!j.ok)throw new Error(j&&j.err||'fail');done++;});});
-    return chain;}).then(function(){var me=_tkMe();var id='p'+Date.now().toString(36);var rec={code:code,by:me,at:new Date().toISOString(),n:done};_EX.photos[id]=rec;_DB.ref('exec/photos/'+id).set(rec).catch(function(){});
-      if(inp)inp.value='';var ni=document.getElementById('exPicsNote');if(ni)ni.value='';say(done>1?'✅ تم رفع '+done+' صور بنجاح':'✅ تم رفع الصورة بنجاح','var(--green)');})
-   .catch(function(e){var t=String(e&&e.message||'');if(done){var me=_tkMe();var id='p'+Date.now().toString(36);var rec={code:code,by:me,at:new Date().toISOString(),n:done};_EX.photos[id]=rec;_DB.ref('exec/photos/'+id).set(rec).catch(function(){});}
-      say((done?'اترفع '+done+' من '+files.length+'، والباقي ':'')+(t==='auth'?'⚠ الرفع اترفض لأن حسابك مش معتمد':'⚠ الرفع موقف، جرّب تاني'),'var(--red)');})
+    return chain;}).then(function(){log();if(inp)inp.value='';if(ni)ni.value='';say(done>1?'✅ تم رفع '+done+' صور بنجاح':'✅ تم رفع الصورة بنجاح','var(--green)');})
+   .catch(function(e){var t=String(e&&e.message||'');log();if(inp)inp.value='';say((done?'اترفع '+done+' من '+files.length+'، والباقي ':'')+(t==='auth'?'⚠ الرفع اترفض لأن حسابك مش معتمد':'⚠ الرفع موقف، جرّب تاني'),'var(--red)');})
    .then(function(){_EX_PICS_BUSY=false;});}
 function _exPicsWeek(ws){var n=0,by={};Object.keys(_EX.photos||{}).forEach(function(k){var r=_EX.photos[k];if(r&&String(r.at||'').slice(0,10)>=ws){n+=(+r.n||0);var e=_exEngOf(r.code)||'-';by[e]=(by[e]||0)+(+r.n||0);}});return {n:n,by:by};}
 
