@@ -1957,8 +1957,8 @@ function renderUpdates(){
       ?`<div style="font-size:.69rem;color:var(--muted);margin-top:3px">📅 يوم عمل <span style="color:var(--accent2);font-weight:700">${wdElapsed}</span> / ${u.bl_days||365} • بدأ ${u.start}</div>`
       :u&&u.bl_days?`<div style="font-size:.69rem;color:var(--muted);margin-top:3px">📅 يوم ${u.day||'—'} / ${u.bl_days} • بدأ ${u.start||''}</div>`
       :'';
-    const actInfo=u&&u.current_activity
-      ?`<div style="font-size:.72rem;color:${ti.color};margin-top:4px">🔧 ${u.current_activity}</div>`:'';
+    const _actNow=_qActNow(u);const actInfo=_actNow
+      ?`<div style="font-size:.72rem;color:${ti.color};margin-top:4px">🔧 ${_hubEsc(_actNow)}</div>`:'';
     const updateInfo=u&&u.last_updated
       ?`<div style="font-size:.68rem;color:var(--muted);margin-top:3px">🗓 آخر تحديث: <span style="color:var(--accent2)">${u.last_updated}</span></div>`:'';
 
@@ -2305,7 +2305,7 @@ function renderTracking(){
     document.getElementById('k104Table').innerHTML=`
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px">
         <div style="font-size:.78rem">يوم <b style="color:var(--accent);font-size:1rem">${k104day}</b> من <b>${k104u.bl_days||70}</b> — <b style="color:var(--accent2)">${daysPct}%</b> من البرنامج — بدأ ${k104u.start||''}</div>
-        <div style="font-size:.78rem;color:var(--orange)">${k104u.current_activity||''}</div>
+        <div style="font-size:.78rem;color:var(--orange)">${_hubEsc(_qActNow(k104u)||'')}</div>
       </div>
       <div style="overflow-x:auto"><table class="project-table">${mH}<tbody>${mB}</tbody></table></div>`;
   }
@@ -2330,7 +2330,7 @@ function renderTracking(){
     const withinProgram=elapsedDays!=null&&elapsedDays<BASELINE;
     const diffStr=diff>0?`<span style="color:var(--green);font-weight:700">+${diff}%</span>`:diff<0?withinProgram?`<span style="color:var(--yellow);font-weight:700">${diff}%</span>`:`<span style="color:var(--red);font-weight:700">${diff}%</span>`:`<span style="color:var(--muted)">±0</span>`;
     const pkgsInProg=(u.packages||[]).filter(p=>p.p>0&&p.p<100).map(p=>p.n).slice(0,2).join('، ');
-    const activity=u.current_activity||pkgsInProg||'—';
+    const activity=_qActNow(u)||pkgsInProg||'—';
     const timeDevDays=elapsedDays!=null?Math.round(elapsedDays-(actual/100*BASELINE)):null;
     const remainDays=elapsedDays!=null?BASELINE-elapsedDays:null;
     const timeDevHtml=elapsedDays==null?`<span style="color:var(--muted)">—</span>`
@@ -2439,7 +2439,7 @@ function showProjectDetail(code){
       }).join('')}
     </div>`:'';
   const pkgsInProg=(u.packages||[]).filter(p=>p.p>0&&p.p<100).map(p=>p.n).slice(0,3).join('، ');
-  const activity=u.current_activity||pkgsInProg||'—';
+  const activity=_qActNow(u)||pkgsInProg||'—';
   document.getElementById('modalContent').innerHTML=`
     <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -3274,7 +3274,7 @@ function submitTrackingUpdate(){
     UPDATES.push({code,status:proj?proj.status:'',pct:proj?proj.pct||0:0,packages:[],last_updated:todayAr()});
     upd=UPDATES[UPDATES.length-1];
   }
-  if(activity)upd.current_activity=activity;
+  if(activity){upd.current_activity=activity;upd.act_at=new Date().toISOString();}
   if(start)upd.start=start;
   if(plannedRaw!==''&&!isNaN(parseInt(plannedRaw)))upd.planned_pct=parseInt(plannedRaw);
   if(blDaysRaw!==''&&!isNaN(parseInt(blDaysRaw)))upd.bl_days=parseInt(blDaysRaw);
@@ -12284,7 +12284,7 @@ function _qSetTotal(code,v){
 function _qSetPkg(code,idx,v){
   if(!_qCanEdit())return;v=Math.max(0,Math.min(100,parseInt(v,10)));if(isNaN(v))return;
   var upd=_qUpd(code);var pk=upd.packages[idx];if(!pk)return;
-  pk.p=v;upd.last_updated=todayAr();
+  pk.p=v;pk.u=new Date().toISOString();upd.pk_at=pk.u;upd.last_updated=todayAr();
   var tot=_qSyncPct(code);
   _qDone(code,pk.n+' في '+code+' → '+(v===100?'تم ✓':v+'%')+' (الإنجاز الكلي '+tot+'%)');
   setTimeout(function(){_qSuggestStatus(code);},50);
@@ -12314,10 +12314,13 @@ function _qDelPkg(code,idx,name){
   upd.packages.splice(idx,1);upd.last_updated=todayAr();_qSyncPct(code);
   _qDone(code,'مسح بند '+pk.n+' من '+code);
 }
+function _qActNow(u){if(!u)return '';var man=u.current_activity||'';var ip=(u.packages||[]).filter(function(k){return (k.p||0)>0&&(k.p||0)<100;}).sort(function(a,b){return String(b.u||'').localeCompare(String(a.u||''));});
+  var auto=ip.length?'جارى '+ip.slice(0,2).map(function(k){return k.n+' ('+k.p+'%)';}).join(' · '):'';
+  if(!auto)return man;if(man&&u.act_at&&(!u.pk_at||u.act_at>=u.pk_at))return man;return auto;}
 function _qSetAct(code,v){
   if(!_qCanEdit())return;
   if(v==='__other__'){v=(prompt('النشاط الجاري:')||'').trim();if(!v){_qRefreshModal(code);return;}}
-  var upd=_qUpd(code);upd.current_activity=v;upd.last_updated=todayAr();
+  var upd=_qUpd(code);upd.current_activity=v;upd.act_at=new Date().toISOString();upd.last_updated=todayAr();
   _qDone(code,'تحديث متابعة '+code+(v?' — '+v:''));
 }
 function _qSetField(code,f,v){
