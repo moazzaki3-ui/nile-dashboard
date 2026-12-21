@@ -493,7 +493,7 @@ async function _hashPw(u,p){
 var _TAB_GROUPS=[
   {id:'proj',label:'🏗 المشاريع',tabs:['portfolio','projects','updates','rates','schedule','developed']},
   {id:'fin',label:'💰 المالية',tabs:['cashflow','costs','actual_costs','proj_est','proj_cash','invoices','deviations']},
-  {id:'supply',label:'📦 التوريد والمخازن',tabs:['purchases','deliveries','warehouse','hq_deliveries']},
+  {id:'supply',label:'📦 التوريد والمخازن',tabs:['purchases','deliveries','warehouse']},
   {id:'nile',label:'🏭 نايل',tabs:['nile_pr','nile_del','nile_wh']},
   {id:'team',label:'👥 المكتب الفني',tabs:['tasks_my','tasks_mgr','lic','balances','stdboq']},
   {id:'execg',label:'🦺 مهندسين التنفيذ',tabs:['exec']},
@@ -1230,6 +1230,7 @@ function _applyTabVisibility(role){
     if((t.id==='actual_costs'||t.id==='proj_est'||t.id==='proj_cash')&&!forced.includes(t.id))allowed=_acAllowed(pr,role); // التكلفة الفعلية والتقديرية: الإدارة العليا افتراضياً
     if(only)allowed=only.includes(t.id);if(role==='admin'||(_fullAcc(role)&&t.id!=='admin'))allowed=true; // أدوار مقيّدة: تابات محددة فقط
     if(t.id==='tasks_mgr')allowed=_tkIsMgr(); // r14: managers only
+    if(t.id==='hq_deliveries')allowed=false; // r17g: Moaz closed the HQ deliveries tab (data kept)
     if((t.id==='tasks_my'||t.id==='lic')&&!_tkCanSee())allowed=false;
     btn.style.display=allowed?'':'none';
   });
@@ -1568,7 +1569,7 @@ function showTab(t){
   if(t==='monthly_ach'){renderMonthlyAch();}
   if(t==='warehouse'){renderWarehouse();}
   if(t==='invoices'){renderInvoices();}
-  if(t==='exec'){renderExec();}
+  if(t==='exec'){window._EX_FORCE_EXEC=1;try{renderExec();}finally{window._EX_FORCE_EXEC=0;}}
   if(t==='tasks_mgr'){renderTasksMgr();}
   if(t==='tasks_my'){renderTasksMy();}
   if(t==='lic'){renderLic();}
@@ -3513,7 +3514,7 @@ function deleteDelivery(id){
   saveDeliveries();
   renderDeliveries();
 }
-function renderDeliveries(){
+function renderDeliveries(){if(typeof _exDelivRender==='function'&&_exDelivRender())return;
   loadDeliveries();
   (function(){const _s=document.getElementById('delivProject');if(_s&&!_s.dataset.dyn){const _v=_s.value;_s.innerHTML=_buildAllProjOpts('-- اختر مشروع --');_s.dataset.dyn='1';if(_v)_s.value=_v;}})();
   const projFilter=(document.getElementById('delivFilterProj')||{}).value||'';
@@ -6565,7 +6566,7 @@ function _exLinkedUser(id){var e=_EX.eng[id]||{};if(e.user)return {u:e.user,how:
 function _exSetUser(id,u){if(!_exIsBoss()||!_EX.eng[id])return;u=String(u||'').trim();if(u)_EX.eng[id].user=u;else delete _EX.eng[id].user;_DB.ref('exec/eng/'+id+'/user').set(u||null).then(function(){_fbOk();}).catch(function(e){_fbErr('exec',e);});try{addChangelog('مهندسين التنفيذ — ربط حساب '+_EX.eng[id].name+(u?' بـ '+u:' اتشال'));}catch(e){}renderExec();}
 function _exInit(){if(_EX_INIT)return;_EX_INIT=true;try{var c=JSON.parse(localStorage.getItem('nile_exec')||'null');if(c)_EX=Object.assign(_EX,c);}catch(e){}
   ['eng','assign','weekly','sup','sheets'].forEach(function(k){_DB.ref('exec/'+k).on('value',function(s){_EX[k]=s.val()||{};try{localStorage.setItem('nile_exec',JSON.stringify(_EX));}catch(e){}
-    var el=document.getElementById('tab-exec');if(el&&!el.classList.contains('hidden'))renderExec();},function(e){_fbErr('exec_'+k,e);});});}
+    var el=document.getElementById('tab-exec');if((el&&!el.classList.contains('hidden'))||(typeof _exDelivOn==='function'&&_exDelivOn()))renderExec();},function(e){_fbErr('exec_'+k,e);});});}
 function _exToday(){return _dKey(new Date());}
 function _exWeekStart(d){d=d?new Date(d):new Date();d.setHours(0,0,0,0);var diff=(d.getDay()+1)%7;d.setDate(d.getDate()-diff);return _dKey(d);} // الأسبوع بيبدأ السبت
 function _exWeekEnd(ws){var d=new Date(ws);d.setDate(d.getDate()+6);return _dKey(d);}
@@ -6583,7 +6584,7 @@ function _exBtn(id,lbl){return '<button class="q-chip'+(_EX_SUB===id?' on':'')+'
 var _EX_FS='background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-family:Cairo,sans-serif;font-size:.78rem;outline:none';
 function _exEngSel(id,sel,extra){if(_exMine()){var me=_exMyId();return '<select id="'+id+'" style="'+_EX_FS+'" disabled><option value="'+_exEsc(me)+'">'+_exEsc(me?_exEngName(me):'—')+'</option></select>';}return '<select id="'+id+'" style="'+_EX_FS+'" '+(extra||'')+'><option value="">— المهندس —</option>'+Object.keys(_EX.eng).sort(function(a,b){return String(_EX.eng[a].name).localeCompare(String(_EX.eng[b].name));}).map(function(k){return '<option value="'+_exEsc(k)+'"'+(sel===k?' selected':'')+'>'+_exEsc(_EX.eng[k].name)+'</option>';}).join('')+'</select>';}
 function _exXlBtn(fn){return '<button onclick="'+fn+'" style="background:rgba(34,197,94,.12);border:1px solid var(--green);color:var(--green);border-radius:8px;padding:5px 14px;font-size:.78rem;font-family:Cairo,sans-serif;cursor:pointer">📤 تصدير Excel</button>';}
-function renderExec(){var el=document.getElementById('tab-exec');if(!el)return;_exInit();if(_exMine()){var _me=_exMyId();_EX_F.eng=_me;if(!_me){el.innerHTML='<div class="section-title">🦺 مهندسين التنفيذ</div><div class="chart-card" style="color:var(--muted);font-size:.85rem">حسابك لسه مش متربط باسمك في توزيع القطع، فمش هيظهرلك قطع. كلّم م. معاذ يربطه.</div>';return;}}if(!_EX_SUB||(_EX_SUB==='boss'&&!_exIsBoss())||(_EX_SUB==='assign'&&!_exIsBoss()))_EX_SUB=_exIsBoss()?'boss':'status';
+function renderExec(){if(typeof _exDelivOn==='function'&&_exDelivOn()){_exDelivRender();return;}var el=document.getElementById('tab-exec');if(!el)return;_exInit();var _dh=document.getElementById('exDelivHost');if(_dh)_dh.innerHTML='';if(_exMine()){var _me=_exMyId();_EX_F.eng=_me;if(!_me){el.innerHTML='<div class="section-title">🦺 مهندسين التنفيذ</div><div class="chart-card" style="color:var(--muted);font-size:.85rem">حسابك لسه مش متربط باسمك في توزيع القطع، فمش هيظهرلك قطع. كلّم م. معاذ يربطه.</div>';return;}}if(!_EX_SUB||(_EX_SUB==='boss'&&!_exIsBoss())||(_EX_SUB==='assign'&&!_exIsBoss()))_EX_SUB=_exIsBoss()?'boss':'status';
   var body=_EX_SUB==='boss'?_exBossHtml():_EX_SUB==='assign'?_exAssignHtml():_EX_SUB==='weekly'?_exWeeklyHtml():_EX_SUB==='sup'?_exSupHtml():_exStatusHtml();
   el.innerHTML='<div class="section-title">🦺 مهندسين التنفيذ</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+(_exIsBoss()?_exBtn('boss','⭐ مختصر المدير'):'')+_exBtn('status','📊 الموقف التنفيذي')+_exBtn('weekly','🗓️ التقرير الأسبوعي')+_exBtn('sup','🚚 التوريدات اليومية')+(_exIsBoss()?_exBtn('assign','👷 توزيع القطع'):'')+'</div>'+body;}
 // ---------- توزيع القطع (معاذ بس) ----------
@@ -6798,6 +6799,38 @@ function _exAccHtml(){var engs=Object.keys(_EX.eng);if(!engs.length)return '';va
   return '<div class="form-section" style="margin-bottom:12px"><h3>🔐 حسابات الدخول</h3><div style="font-size:.74rem;color:var(--muted);margin-bottom:6px">اعمل لكل مهندس يوزر من تاب الإدارة بدور <b>'+_exEsc(_getRoleLabel('supervisor'))+'</b>، وبعدين اربطه هنا. المهندس بيشوف تاب مهندسين التنفيذ بس، وقطعه هو بس: الموقف والتقرير الأسبوعي والتوريدات.</div>'
     +(US.length?'':'<div style="font-size:.76rem;color:var(--yellow);margin-bottom:6px">لسه مفيش يوزرات بدور مهندس تنفيذ.</div>')
     +'<div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.8rem"><thead><tr><th>المهندس</th><th>القطع</th><th>الحساب</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';}
+
+// r17g: the 📦 التوريدات tab now shows the daily supplies sheet (photo upload + typed rows), the same data the site engineers enter.
+// The old deliveries list can be wiped by the admin, with a backup first.
+function _exDelivOn(){if(window._EX_FORCE_EXEC)return false;var t=document.getElementById('tab-deliveries');return !!t&&!t.classList.contains('hidden');}
+function _exDelivRender(){var t=document.getElementById('tab-deliveries');if(!t)return false;_exInit();try{loadDeliveries();}catch(e){}
+  var h=document.getElementById('exDelivHost');if(!h){h=document.createElement('div');h.id='exDelivHost';t.appendChild(h);}
+  Array.prototype.forEach.call(t.children,function(c){if(c!==h)c.style.display='none';});
+  var ex=document.getElementById('tab-exec');if(ex)ex.innerHTML='';
+  var _prevSub=_EX_SUB;_EX_SUB='sup';
+  h.innerHTML='<div class="section-title">📦 التوريدات</div><div style="font-size:.76rem;color:var(--muted);margin-bottom:10px">التوريدات بتتسجل من صورة بيان التوريدات اليومية أو بالكتابة في الخانات، وهي نفسها اللي بيسجلها مهندسين التنفيذ.</div>'+_dlWipeBar()+(_exCan()?_exSupHtml():'<div style="color:var(--muted)">مش متاح لحسابك.</div>');
+  _EX_SUB=_prevSub;return true;}
+function _dlWipeBar(){if(window._CURRENT_ROLE!=='admin')return '';var n=(_DELIVERIES||[]).length;var bk=null;try{bk=JSON.parse(localStorage.getItem('nile_deliveries_wipe_backup')||'null');}catch(e){}
+  if(!n)return bk?'<div style="font-size:.74rem;color:var(--muted);margin-bottom:10px">التوريدات القديمة اتمسحت يوم '+_exEsc(String(bk.ts||'').slice(0,10))+'. <a href="javascript:void 0" onclick="_dlWipeUndo()">↩️ رجّعها</a></div>':'';
+  return '<div class="form-section" style="margin-bottom:12px;border-color:var(--yellow)"><div style="font-size:.8rem">فيه <b>'+n+'</b> توريد مسجلين بالطريقة القديمة. <button class="del-btn" onclick="_dlWipe()">🗑 امسحهم (هتتحفظ نسخة)</button></div></div>';}
+function _dlWipe(){if(window._CURRENT_ROLE!=='admin')return;var gone=(_DELIVERIES||[]).slice();if(!gone.length)return;
+  if(!confirm('هتمسح '+gone.length+' توريد من الطريقة القديمة. هتتحفظ نسخة تقدر ترجّعها. متأكد؟'))return;
+  var snap={ts:new Date().toISOString(),by:(window._CURRENT_SESSION||{}).username||'',rows:JSON.parse(JSON.stringify(gone))};
+  try{localStorage.setItem('nile_deliveries_wipe_backup',JSON.stringify(snap));}catch(e){}
+  try{var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(snap)],{type:'application/json'}));a.download='deliveries-backup-'+snap.ts.slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();}catch(e){}
+  _DB.ref('backups/deliveries_last').set(snap).then(function(){
+    _DB.ref('backups/deliveries_hist').push(snap).catch(function(){});
+    _DELIVERIES=[];saveDeliveries();try{addChangelog('التوريدات — مسح '+gone.length+' توريد قديم بعد نسخة احتياطي');}catch(e){}
+    renderDeliveries();alert('✅ اتمسح '+gone.length+' توريد، والنسخة اتحفظت');
+  }).catch(function(e){_fbErr('backups',e);alert('النسخة الاحتياطية متحفظتش، فمحصلش أي مسح.');});}
+function _dlWipeUndo(){if(window._CURRENT_ROLE!=='admin')return;
+  _DB.ref('backups/deliveries_last').once('value').then(function(s){var snap=s.val();
+    if(!snap){try{snap=JSON.parse(localStorage.getItem('nile_deliveries_wipe_backup')||'null');}catch(e){}}
+    var rows=snap&&snap.rows?(Array.isArray(snap.rows)?snap.rows:Object.values(snap.rows)):[];
+    var have={};(_DELIVERIES||[]).forEach(function(d){have[d.id]=1;});var back=rows.filter(function(d){return d&&!have[d.id];});
+    if(!back.length){alert('مفيش توريدات محفوظة أرجّعها.');return;}
+    if(!confirm('أرجّع '+back.length+' توريد اتمسحوا يوم '+String(snap.ts||'').slice(0,10)+'؟'))return;
+    _DELIVERIES=_DELIVERIES.concat(back).sort(function(a,b){return b.id-a.id;});saveDeliveries();try{addChangelog('التوريدات — رجوع '+back.length+' توريد من النسخة');}catch(e){}renderDeliveries();});}
 
 function renderInvoices(){
   _initInvoicesListener();
