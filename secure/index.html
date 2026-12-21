@@ -232,6 +232,7 @@ header .sub{font-size:.72rem;color:#a5b4fc;margin-top:1px}
   <div class="tab" onclick="showTab('developed')">🏗 المساحات المطورة</div>
   <div class="tab" onclick="showTab('deviations')">📉 الانحرافات</div>
   <div class="tab" onclick="showTab('chat')">💬 تحديث البيانات</div>
+  <div class="tab" onclick="showTab('ctrl')">🎯 لوحة المتابعة</div>
   <div class="tab" onclick="showTab('deliveries')">📦 التوريدات</div>
   <div class="tab" onclick="showTab('hq_deliveries')">🏢 توريدات المقر</div>
   <div class="tab" onclick="showTab('warehouse')">🏭 المخازن</div>
@@ -491,6 +492,7 @@ async function _hashPw(u,p){
 
 // ---- Tab groups: shorter, clearer navigation ----
 var _TAB_GROUPS=[
+  {id:'ctrlg',label:'🎯 لوحة المتابعة',tabs:['ctrl']},
   {id:'proj',label:'🏗 المشاريع',tabs:['portfolio','projects','rates','schedule','developed']},
   {id:'fin',label:'💰 المالية',tabs:['cashflow','proj_est','proj_cash']},
   {id:'supply',label:'📦 التوريد والمخازن',tabs:['purchases','deliveries','warehouse']},
@@ -1165,6 +1167,7 @@ const _TABS_CONFIG=[
   {id:'developed',label:'🏗 المساحات المطورة'},
   {id:'deviations',label:'📉 الانحرافات'},
   {id:'chat',label:'💬 تحديث البيانات'},
+  {id:'ctrl',label:'🎯 لوحة المتابعة'},
   {id:'deliveries',label:'📦 التوريدات'},
   {id:'hq_deliveries',label:'🏢 توريدات المقر'},
   {id:'warehouse',label:'🏭 المخازن'},
@@ -1231,7 +1234,7 @@ function _applyTabVisibility(role){
     if((t.id==='actual_costs'||t.id==='proj_est'||t.id==='proj_cash')&&!forced.includes(t.id))allowed=_acAllowed(pr,role); // التكلفة الفعلية والتقديرية: الإدارة العليا افتراضياً
     if(only)allowed=only.includes(t.id);if(role==='admin'||(_fullAcc(role)&&t.id!=='admin'))allowed=true; // أدوار مقيّدة: تابات محددة فقط
     if(t.id==='tasks_mgr')allowed=_tkIsMgr(); // r14: managers only
-    if(t.id==='hq_deliveries'||t.id==='costs')allowed=false; // r17g/r17h: Moaz closed the HQ deliveries and costs tabs (data kept)
+    if(t.id==='ctrl')allowed=(role==='admin');if(t.id==='hq_deliveries'||t.id==='costs')allowed=false; // r17g/r17h: Moaz closed the HQ deliveries and costs tabs (data kept)
     if((t.id==='tasks_my'||t.id==='lic')&&!_tkCanSee())allowed=false;
     btn.style.display=allowed?'':'none';
   });
@@ -1550,6 +1553,7 @@ var _ACTV_CFG=[
 
 function showTab(t){
   if(t==='hq_deliveries'||t==='costs')return; // r17h: closed tabs
+  if(t==='ctrl'&&window._CURRENT_ROLE!=='admin')return; // r17t: Moaz only
   if(t==='tasks_mgr'&&!_tkIsMgr())return; // r14: managers only (Moaz + Husseiny), whatever the tab permissions say
   if(t==='financial')t='proj_cash'; // r8b: old financial needs tab removed
   if(t==='estimated'||t==='monthly_ach')t='projects'; // r7b: these tabs were removed from the projects group
@@ -1566,6 +1570,7 @@ function showTab(t){
   }
   if(t==='chat'){populateFormDropdowns();renderChangelog();}
   if(t==='admin'){renderAdminPanel();}
+  if(t==='ctrl'){try{renderCtrl();}catch(e){console.error(e);}}
   if(t==='deviations'){try{renderDeviations();}catch(e){}} // r17k: refresh so engineers' balances show
   if(t==='deliveries'){renderDeliveries();}
   if(t==='hq_deliveries'){renderHqDeliveries();}
@@ -1592,7 +1597,7 @@ function showTab(t){
   if(t==='nile_del'){renderNileDel();}
   if(t==='portfolio'){try{_renderAlerts();}catch(e){}}
   if(typeof _applySectionPerms==='function')_applySectionPerms(t);
-  ['portfolio','projects','updates','cashflow','financial','rates','developed','estimated','deviations','chat','deliveries','hq_deliveries','monthly_ach','warehouse','invoices','balances','stdboq','purchases','costs','actual_costs','proj_est','proj_cash','schedule','cs','admin','nile_wh','nile_pr','nile_del','exec','tasks_mgr','tasks_my','lic'].forEach(id=>{
+  ['portfolio','projects','updates','cashflow','financial','rates','developed','estimated','deviations','chat','deliveries','hq_deliveries','monthly_ach','warehouse','invoices','balances','stdboq','purchases','costs','actual_costs','proj_est','proj_cash','schedule','cs','admin','nile_wh','nile_pr','nile_del','exec','tasks_mgr','tasks_my','lic','ctrl'].forEach(id=>{
     const el=document.getElementById('tab-'+id);if(el)el.classList.toggle('hidden',id!==t);
   });
   document.querySelectorAll('.tab').forEach(el=>{
@@ -6883,6 +6888,76 @@ function _dlWipeUndo(){if(window._CURRENT_ROLE!=='admin')return;
     if(!back.length){alert('مفيش توريدات محفوظة أرجّعها.');return;}
     if(!confirm('أرجّع '+back.length+' توريد اتمسحوا يوم '+String(snap.ts||'').slice(0,10)+'؟'))return;
     _DELIVERIES=_DELIVERIES.concat(back).sort(function(a,b){return b.id-a.id;});saveDeliveries();try{addChangelog('التوريدات — رجوع '+back.length+' توريد من النسخة');}catch(e){}renderDeliveries();});}
+
+// r17t: 🎯 لوحة المتابعة — one page for Moaz with the short version of every follow-up area, each opening its detailed tab.
+var _CT_RETRY=0;
+function _ctOn(){return window._CURRENT_ROLE==='admin';}
+function _ctE(s){return _hubEsc(s==null?'':String(s));}
+function _ctPN(c){return (typeof _projName==='function'&&_projName(c))||c;}
+function _ctGo(tab,sub){if(tab==='exec'&&sub)_EX_SUB=sub;showTab(tab);try{window.scrollTo(0,0);}catch(e){}}
+function _ctK(v,l,c){return '<div style="flex:1;min-width:84px;background:var(--surface-2,rgba(255,255,255,.04));border:1px solid var(--border);border-radius:10px;padding:8px 10px"><div style="font-size:1.15rem;font-weight:800;color:'+(c||'var(--text)')+'">'+v+'</div><div style="font-size:.7rem;color:var(--muted)">'+l+'</div></div>';}
+function _ctCard(ic,title,kpis,lines,btns,empty){
+  return '<div class="chart-card" style="display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><div style="font-weight:800;font-size:.95rem">'+ic+' '+title+'</div><div style="display:flex;gap:6px;flex-wrap:wrap">'
+    +btns.map(function(b){return '<button class="q-chip on" onclick="'+b[1]+'">'+b[0]+' ↗</button>';}).join('')+'</div></div>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap">'+kpis.join('')+'</div>'
+    +(lines.length?'<div style="display:flex;flex-direction:column;gap:4px;font-size:.78rem">'+lines.map(function(l){return '<div style="padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.025);'+(l.go?'cursor:pointer':'')+'"'+(l.go?' onclick="'+l.go+'"':'')+'>'+l.t+'</div>';}).join('')+'</div>':'<div style="font-size:.78rem;color:var(--muted)">'+(empty||'مفيش حاجة تحتاج متابعة هنا.')+'</div>')+'</div>';}
+function _ctDot(l){return '<span style="color:'+(l==='red'?'var(--red)':l==='yellow'?'var(--yellow)':'var(--green)')+'">●</span> ';}
+function _ctMatDevs(){var out=[];try{(_BOQ_DATA||[]).forEach(function(d){var std=getStdBoqEntry(d.project,d.item);if(!std||!(+std.stdQty>0))return;if(!((+d.supply||0)+(+d.prevBalance||0)>0))return;
+  var used=d.used!=null?+d.used:((+d.supply||0)-(+d.balance||0)+(+d.prevBalance||0)+(+d.transfer||0));var pct=(used-std.stdQty)/std.stdQty*100;out.push({c:d.project,i:d.item,u:d.unit||std.unit||'',std:+std.stdQty,used:used,pct:pct});});}catch(e){}return out.sort(function(a,b){return b.pct-a.pct;});}
+function _ctData(){
+  var A={};try{_tkInit();}catch(e){}try{_exInit();}catch(e){}try{_initBoqListener();}catch(e){}try{_initDeviationsListener();}catch(e){}
+  // status report
+  var act=(typeof ACTIVE_CODES!=='undefined'?ACTIVE_CODES:[]);var sa=0,sp=0,np=0;act.forEach(function(c){var u=(UPDATES||[]).find(function(x){return x.code===c;});if(!u)return;sa+=(+u.pct||0);var pl=_plannedPct(u);if(pl!=null){sp+=pl;np++;}});
+  A.st={n:act.length,avg:act.length?Math.round(sa/act.length):0,pl:np?Math.round(sp/np):null,late:_tkLatePlots()};
+  // deviations
+  var md=_ctMatDevs();var dv=(typeof _DEVIATIONS_DATA!=='undefined'?_DEVIATIONS_DATA:[])||[];
+  A.dv={mat:md,over:md.filter(function(x){return x.pct>5;}),save:md.filter(function(x){return x.pct<0;}),cost:dv.filter(function(d){return d.type==='cost'&&(+d.pct||0)>2;}),time:dv.filter(function(d){return d.type==='time'&&(+d.pct||0)>0;})};
+  // technical office
+  var L=[];try{L=_tkList();}catch(e){}var S=_tkStats(L);var mon=new Date().toISOString().slice(0,7);
+  A.tk={S:S,rev:L.filter(function(t){return (+t.pct||0)>=100&&!t.rev;}).length,doneMon:L.filter(function(t){return (+t.pct||0)>=100&&String(t.doneAt||'').slice(0,7)===mon;}).length,
+    team:_TK_TEAM.map(function(m){var my=L.filter(function(t){return t.assignee===m.u;});var s=_tkStats(my);return {n:m.n,open:s.open,late:s.late,done:my.filter(function(t){return (+t.pct||0)>=100&&String(t.doneAt||'').slice(0,7)===mon;}).length};}),
+    lateList:L.filter(function(t){return _tkStatus(t)==='متأخرة';}).sort(function(a,b){return String(a.due).localeCompare(String(b.due));})};
+  // execution engineers
+  try{A.ex=_exBossData(_exWeekStart());}catch(e){A.ex=null;}
+  // warehouses
+  var sh=[];try{sh=_tkShortages();}catch(e){}var lp=[],op=0;try{Object.keys(_PURCHASES_DATA||{}).forEach(function(k){var p=_PURCHASES_DATA[k];if(!p)return;if(p.status!=='تم التوريد')op++;if(_poIsLate(p))lp.push(p);});}catch(e){}
+  A.wh={sh:sh,crit:sh.filter(function(x){return x.lvl>=2;}).length,near:sh.filter(function(x){return x.lvl===1;}).length,lateP:lp,openP:op};
+  var cs=0;try{cs=Object.keys(_CS_DATA||{}).map(function(k){return _CS_DATA[k];}).filter(function(r){return r&&r.status==='جارى'&&_csDayCount(r.date||r.createdAt)>=7;}).length;}catch(e){}A.cs=cs;
+  return A;}
+function renderCtrl(){var el=document.getElementById('tab-ctrl');if(!el)return;if(!_ctOn()){el.innerHTML='';return;}var A=_ctData();var C=[];
+  // 1) alerts
+  var al=[];
+  if(A.st.late.length)al.push({l:'red',t:'⏱ <b>'+A.st.late.length+'</b> قطعة متأخرة عن الخطة بأكتر من 5%',go:"_ctGo('updates')"});
+  if(A.tk.S.late)al.push({l:'red',t:'🗂️ <b>'+A.tk.S.late+'</b> مهمة متأخرة في المكتب الفني',go:"_ctGo('tasks_mgr')"});
+  if(A.dv.over.length)al.push({l:'red',t:'📉 <b>'+A.dv.over.length+'</b> بند خامات متجاوز الحصر بأكتر من 5%',go:"_ctGo('deviations')"});
+  if(A.wh.crit)al.push({l:'red',t:'🏭 <b>'+A.wh.crit+'</b> صنف تحت الحد الأدنى أو بالسالب في المخزن',go:"_ctGo('warehouse')"});
+  if(A.ex&&A.ex.tot.n&&A.ex.tot.rep<A.ex.tot.n)al.push({l:'yellow',t:'🦺 <b>'+(A.ex.tot.n-A.ex.tot.rep)+'</b> قطعة من غير تقرير أسبوعي الأسبوع ده',go:"_ctGo('exec','boss')"});
+  if(A.ex&&A.ex.tot.issues)al.push({l:'yellow',t:'🦺 <b>'+A.ex.tot.issues+'</b> تقرير أسبوعي فيه معوقات',go:"_ctGo('exec','boss')"});
+  if(A.tk.rev)al.push({l:'yellow',t:'✅ <b>'+A.tk.rev+'</b> مهمة خلصت ومستنية مراجعتك',go:"_ctGo('tasks_my')"});
+  if(A.wh.lateP.length)al.push({l:'yellow',t:'🛒 <b>'+A.wh.lateP.length+'</b> طلب شراء مفتوح من أكتر من 7 أيام',go:"_ctGo('purchases')"});
+  if(A.wh.near)al.push({l:'yellow',t:'🏭 <b>'+A.wh.near+'</b> صنف قريب من الحد الأدنى',go:"_ctGo('warehouse')"});
+  if(A.cs)al.push({l:'yellow',t:'📞 <b>'+A.cs+'</b> طلب خدمة عملاء مفتوح من أكتر من 7 أيام',go:"_ctGo('cs')"});
+  var red=al.filter(function(x){return x.l==='red';}).length;
+  C.push(_ctCard('🔔','التنبيهات',[_ctK(al.length,'تنبيه'),_ctK(red,'عاجل','var(--red)'),_ctK(al.length-red,'متابعة','var(--yellow)')],al.map(function(x){return {t:_ctDot(x.l)+x.t+' ↗',go:x.go};}),[],'✅ مفيش تنبيهات دلوقتي.'));
+  // 2) status report
+  var st=A.st;C.push(_ctCard('📝','تقرير الموقف',[_ctK(st.n,'قطعة تحت التنفيذ'),_ctK(st.avg+'%','متوسط المنجز','var(--accent2)'),_ctK(st.pl!=null?st.pl+'%':'—','متوسط المخطط'),_ctK(st.late.length,'متأخرة',st.late.length?'var(--red)':'var(--green)')],
+    st.late.slice(0,5).map(function(x){return {t:_ctDot('red')+'<b>'+_ctE(x.n||_ctPN(x.c))+'</b>: منجز '+x.a+'% مقابل مخطط '+x.pl+'% ('+Math.round(x.d)+')',go:"openProjectHub('"+x.c+"')"};}),[['تقرير الموقف',"_ctGo('updates')"],['التحديثات',"_ctGo('rates')"]],'✅ مفيش قطعة متأخرة عن الخطة.'));
+  // 3) deviations
+  var dv=A.dv;C.push(_ctCard('📉','الانحرافات',[_ctK(dv.mat.length,'بند خامات متسجل'),_ctK(dv.over.length,'متجاوز +5%',dv.over.length?'var(--red)':'var(--green)'),_ctK(dv.save.length,'فيه توفير','var(--green)'),_ctK(dv.cost.length+' / '+dv.time.length,'تكلفة / زمن')],
+    dv.over.slice(0,5).map(function(x){return {t:_ctDot('red')+'<b>'+_ctE(_ctPN(x.c))+'</b> — '+_ctE(x.i)+': مستخدم '+_mxFmt(x.used)+' مقابل حصر '+_mxFmt(x.std)+' '+_ctE(x.u)+' (+'+x.pct.toFixed(1)+'%)',go:"_ctGo('deviations')"};}),[['الانحرافات',"_ctGo('deviations')"],['الأرصدة والحصر',"_ctGo('balances')"]],dv.mat.length?'✅ مفيش بند متجاوز الحصر.':'لسه مفيش أرصدة متسجلة من مهندسين التنفيذ.'));
+  // 4) technical office
+  var tk=A.tk;C.push(_ctCard('👥','أداء المكتب الفني',[_ctK(tk.S.open,'مهمة مفتوحة'),_ctK(tk.S.late,'متأخرة',tk.S.late?'var(--red)':'var(--green)'),_ctK(tk.doneMon,'خلصت الشهر ده','var(--green)'),_ctK(tk.S.onPct!=null?tk.S.onPct+'%':'—','في الميعاد')],
+    tk.team.map(function(m){return {t:_ctDot(m.late?'red':m.open?'yellow':'green')+'<b>'+_ctE(m.n)+'</b>: '+m.open+' مفتوحة · '+m.late+' متأخرة · '+m.done+' خلصت الشهر ده',go:"_ctGo('tasks_mgr')"};}),[['توزيع المهام',"_ctGo('tasks_mgr')"],['مهامي',"_ctGo('tasks_my')"]]));
+  // 5) execution engineers
+  var ex=A.ex;if(ex){var T=ex.tot;C.push(_ctCard('🦺','أداء مهندسين التنفيذ',[_ctK(T.n,'قطعة'),_ctK(T.avg+'%','متوسط الإنجاز','var(--accent2)'),_ctK(T.late,'متأخرة',T.late?'var(--red)':'var(--green)'),_ctK(T.rep+' / '+T.n,'تقارير الأسبوع'),_ctK(_mxFmt(T.supV),'قيمة توريدات الأسبوع')],
+    ex.rows.filter(function(r){return r.id!=='-'||r.n;}).map(function(r){return {t:_ctDot(r.late?'red':r.rep<r.n?'yellow':'green')+'<b>'+_ctE(r.name)+'</b>: '+r.n+' قطعة · '+r.avg+'%'+(r.dev!=null?' ('+(r.dev>0?'+':'')+r.dev+' عن الخطة)':'')+' · تقارير '+r.rep+'/'+r.n+(r.issues?' · '+r.issues+' معوقات':''),go:"_ctGo('exec','boss')"};}),[['مختصر المدير',"_ctGo('exec','boss')"],['التوريدات',"_ctGo('exec','sup')"]],'لسه مفيش قطع متوزعة على مهندسين.'));}
+  // 6) warehouses
+  var wh=A.wh;C.push(_ctCard('🏭','المخازن',[_ctK(wh.crit,'تحت الحد / بالسالب',wh.crit?'var(--red)':'var(--green)'),_ctK(wh.near,'قريب من الحد','var(--yellow)'),_ctK(wh.openP,'طلب شراء مفتوح'),_ctK(wh.lateP.length,'متأخر +7 أيام',wh.lateP.length?'var(--yellow)':'var(--green)')],
+    wh.sh.slice(0,5).map(function(x){return {t:_ctDot(x.lvl>=2?'red':'yellow')+'<b>'+_ctE(x.n)+'</b>: رصيد '+_mxFmt(x.b)+' '+_ctE(x.u)+' — '+_ctE(x.st),go:"_ctGo('warehouse')"};}),[['المخازن',"_ctGo('warehouse')"],['طلبات الشراء',"_ctGo('purchases')"],['مخازن نايل',"_ctGo('nile_wh')"]],'✅ مفيش عجز في المخازن.'));
+  el.innerHTML='<div class="section-title" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><span>🎯 لوحة المتابعة</span><button class="q-chip" onclick="renderCtrl()">🔄 حدّث</button></div>'
+    +'<div style="font-size:.76rem;color:var(--muted);margin-bottom:12px">المختصر لكل حاجة في مكان واحد. اضغط على أي سطر أو زرار عشان تفتح التفصيلي.</div>'
+    +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:14px">'+C.join('')+'</div>';
+  if(!_CT_RETRY){_CT_RETRY=1;setTimeout(function(){var t=document.getElementById('tab-ctrl');if(t&&!t.classList.contains('hidden'))renderCtrl();},2500);}}
 
 function renderInvoices(){
   _initInvoicesListener();
@@ -12569,6 +12644,7 @@ function _renderUpdKpis(execProjects,updMap){
 <!-- DELIVERIES TAB -->
 <div id="tab-hq_deliveries" class="content hidden"></div>
 <div id="tab-monthly_ach" class="content hidden"></div>
+<div id="tab-ctrl" class="content hidden"></div>
 <div id="tab-deliveries" class="content hidden">
   <div class="section-title">📦 استلامات التوريدات — تسجيل ومتابعة الخامات</div>
   <div class="kpi-grid" id="delivKpis"></div>
