@@ -495,7 +495,7 @@ var _TAB_GROUPS=[
   {id:'fin',label:'💰 المالية',tabs:['cashflow','actual_costs','proj_est','proj_cash','invoices']},
   {id:'supply',label:'📦 التوريد والمخازن',tabs:['purchases','deliveries','warehouse']},
   {id:'nile',label:'🏭 نايل',tabs:['nile_pr','nile_del','nile_wh']},
-  {id:'team',label:'👥 المكتب الفني',tabs:['tasks_my','tasks_mgr','lic','balances','stdboq','deviations']},
+  {id:'team',label:'👥 المكتب الفني',tabs:['tasks_mgr','tasks_my','stdboq','balances','deviations','lic'],ordered:true},
   {id:'execg',label:'🦺 مهندسين التنفيذ',tabs:['exec']},
   {id:'csg',label:'📞 خدمة العملاء',tabs:['cs']},
   {id:'sys',label:'⚙️ تحديث وإدارة',tabs:['chat','admin']}
@@ -504,8 +504,9 @@ var _CUR_GRP=null;
 function _grpOf(t){var g=_TAB_GROUPS.find(function(x){return x.tabs.indexOf(t)>=0;});return g?g.id:null;}
 function _tabBtn(t){return document.querySelector('.tabs .tab[onclick*="\''+t+'\'"]');}
 function _tabAllowed(t){var b=_tabBtn(t);return !!b&&b.style.display!=='none';}
+function _orderGroupTabs(){_TAB_GROUPS.forEach(function(g){if(!g.ordered||g._done)return;var bs=g.tabs.map(_tabBtn).filter(Boolean);if(bs.length<2)return;var first=bs.reduce(function(a,b){return (a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_PRECEDING)?b:a;});var mk=document.createElement('span');first.parentNode.insertBefore(mk,first);bs.forEach(function(b){mk.parentNode.insertBefore(b,mk);});mk.remove();g._done=true;});}
 function _renderTabGroups(){
-  var bar=document.getElementById('tabGroupBar');if(!bar)return;
+  var bar=document.getElementById('tabGroupBar');if(!bar)return;try{_orderGroupTabs();}catch(e){}
   bar.innerHTML=_TAB_GROUPS.map(function(g){
     var n=g.tabs.filter(_tabAllowed).length;if(!n)return '';
     return '<button class="tgrp'+(g.id===_CUR_GRP?' active':'')+'" onclick="selectTabGroup(\''+g.id+'\')">'+g.label+' <span class="tgrp-n">'+n+'</span></button>';
