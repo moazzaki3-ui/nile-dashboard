@@ -2858,7 +2858,7 @@ ${_PO_KPI?`<div style="display:flex;align-items:center;gap:10px;margin-bottom:10
   </tbody>
 </table>
 </div>`;
-  document.getElementById('tab-purchases').innerHTML=html;try{_prdMount();}catch(e){console.error('prd',e);}
+  document.getElementById('tab-purchases').innerHTML=html;try{_prdMount();}catch(e){console.error('prd',e);}try{_rcMount();}catch(e){console.error('rc',e);}
   // استرجاع focus بعد الـ rebuild
   if(_poActiveId==='poFilterProj'){
     var _rp=document.getElementById('poFilterProj');
@@ -7092,6 +7092,49 @@ function _prdMount(){_prdInit();var t=document.getElementById('tab-purchases');i
   if(!h){var st=t.querySelector('.section-title');h=document.createElement('div');h.id='prdHost';if(st&&st.nextSibling)t.insertBefore(h,st.nextSibling);else t.insertBefore(h,t.firstChild);}
   var a=document.activeElement;if(a&&h.contains(a)&&a.tagName==='INPUT'&&a.type!=='checkbox'){if(!window._PRD_WAIT){window._PRD_WAIT=1;setTimeout(function(){window._PRD_WAIT=0;_prdMount();},1500);}return;}
   h.innerHTML=_prdHtml();}
+
+// ---------- r17ae: read-only check: delivered purchase orders vs warehouse receipts ----------
+var _RC_OPEN=false,_RC_LAST=null;
+function _rcCan(){try{var r=_getBaseRole(window._CURRENT_ROLE||'viewer');return r==='admin'||r==='editor';}catch(e){return false;}}
+function _rcN(s){return String(s==null?'':s).toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ـ\u064B-\u0652]/g,'').replace(/[\\\/\-_,.()]+/g,' ').replace(/\s+/g,' ').trim();}
+function _rcTok(s){return _rcN(s).split(' ').filter(Boolean).map(function(t){return t.replace(/^[a-z]+(?=\d)/,'').replace(/(\d)(مم|mm|م)$/,'$1');});}
+function _rcSim(a,b){var A=_rcTok(a),B=_rcTok(b);if(!A.length||!B.length)return 0;var s={};B.forEach(function(t){s[t]=1;});var hit=0;A.forEach(function(t){if(s[t])hit++;});var num=function(x){return x.filter(function(t){return /^\d/.test(t);});},nA=num(A),nB=num(B),sc=hit/Math.max(A.length,B.length);if(nA.length&&nB.length&&!nA.some(function(t){return nB.indexOf(t)>=0;}))sc*=0.5;return sc;}
+function _rcData(){var POs=Object.keys(_PURCHASES_DATA||{}).map(function(k){var p=_PURCHASES_DATA[k];if(p&&!p.id)p.id=k;return p;}).filter(function(p){return p&&p.status==='تم التوريد';});
+  var WH=_WAREHOUSE_DATA||[];var byPO={};WH.forEach(function(w){if(w&&w.fromPO)byPO[w.fromPO]=w;});
+  var names={};WH.forEach(function(w){if(w&&w.item)names[_rcN(w.item)]=w.item;});(typeof _MIN_STOCK!=='undefined'?_MIN_STOCK:[]).forEach(function(m){names[_rcN(m.name)]=m.name;});
+  var nameList=Object.keys(names).map(function(k){return names[k];});
+  var manual=WH.filter(function(w){return w&&w.type==='توريد'&&!w.fromPO&&!w.isOpeningBalance&&w.supplier!=='رصيد افتتاحي';});
+  var posted=[],missing=[];
+  POs.forEach(function(p){if(byPO[p.id]){posted.push(p);return;}
+    var n=_rcN(p.item),q=parseFloat(p.qty)||0;var exact=!!names[n];
+    var man=manual.filter(function(w){return _rcN(w.item)===n&&Math.abs((parseFloat(w.qty)||0)-q)<0.001;})[0]||null;
+    var best=null,bs=0;if(!exact)nameList.forEach(function(x){var s=_rcSim(p.item,x);if(s>bs){bs=s;best=x;}});
+    missing.push({p:p,exact:exact,man:man,best:bs>=0.5?best:null,bs:bs});});
+  var postedBad=posted.filter(function(p){var w=byPO[p.id];return Math.abs((parseFloat(w.qty)||0)-(parseFloat(p.qty)||0))>0.001;});
+  var orphan=WH.filter(function(w){return w&&w.fromPO&&!(_PURCHASES_DATA||{})[w.fromPO];});
+  var noQty=missing.filter(function(m){return !(parseFloat(m.p.qty)>0);});
+  return {del:POs.length,posted:posted.length,missing:missing,postedBad:postedBad,orphan:orphan,noQty:noQty.length,
+    manual:missing.filter(function(m){return m.man;}).length,noName:missing.filter(function(m){return !m.exact;}).length};}
+function _rcExport(){var D=_RC_LAST||_rcData();var A=[['البند في طلب الشراء','الكمية','الوحدة','المشروع','تاريخ التوريد','الاسم موجود في المخزن؟','أقرب اسم في المخزن','فيه توريد يدوي بنفس الاسم والكمية؟','رقم الطلب']];
+  D.missing.forEach(function(m){var p=m.p;A.push([p.item||'',p.qty||'',p.unit||'',p.project||'',p.deliveryDate||'',m.exact?'أيوه':'لأ',m.best||'',m.man?('أيوه — '+(m.man.date||'')):'لأ',p.id]);});
+  var ws=XLSX.utils.aoa_to_sheet(A);ws['!rtl']=true;ws['!cols']=[{wch:34},{wch:8},{wch:8},{wch:18},{wch:13},{wch:12},{wch:34},{wch:20},{wch:22}];var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'متورد ومش في المخزن');
+  window.__xlWb=wb;try{XLSX.writeFile(wb,'مطابقة_التوريد_والمخزن_'+_dKey(new Date())+'.xlsx');}catch(e){}}
+function _rcHtml(){if(!_rcCan())return '';var E=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
+  var head='<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div style="font-size:.92rem;font-weight:700;color:var(--accent2)">🔍 مطابقة اللي اتورد مع رصيد المخزن</div><button class="q-chip" onclick="_RC_OPEN=!_RC_OPEN;_rcMount()">'+(_RC_OPEN?'▲ اقفل':'▼ افتح المطابقة')+'</button></div>';
+  if(!_RC_OPEN)return '<div style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin-bottom:18px">'+head+'</div>';
+  var D=_RC_LAST=_rcData();var k=function(v,l,c){return '<div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 14px;text-align:center;min-width:110px"><div style="font-size:1.2rem;font-weight:800;color:'+c+'">'+v+'</div><div style="font-size:.7rem;color:var(--muted)">'+l+'</div></div>';};
+  var rows=D.missing.slice().sort(function(a,b){return String(b.p.deliveryDate||'').localeCompare(String(a.p.deliveryDate||''));}).slice(0,300).map(function(m,i){var p=m.p;
+    return '<tr style="border-top:1px solid var(--border)"><td style="text-align:center;color:var(--muted)">'+(i+1)+'</td><td style="font-weight:700">'+E(p.item)+'</td><td style="text-align:center">'+E(p.qty)+' '+E(p.unit)+'</td><td>'+E(p.project)+'</td><td style="text-align:center">'+E(p.deliveryDate)+'</td>'
+      +'<td style="text-align:center;color:'+(m.exact?'var(--green)':'var(--yellow)')+'">'+(m.exact?'✓ موجود':'مش موجود')+'</td><td style="font-size:.76rem;color:var(--muted)">'+(m.exact?'':E(m.best||'—'))+'</td><td style="text-align:center;font-size:.76rem;color:'+(m.man?'var(--yellow)':'var(--muted)')+'">'+(m.man?'⚠ فيه توريد يدوي '+E(m.man.date||''):'—')+'</td></tr>';}).join('');
+  return '<div style="background:var(--card);border:1px solid rgba(56,189,248,.45);border-radius:12px;padding:14px 16px;margin-bottom:18px">'+head
+    +'<div style="font-size:.74rem;color:var(--muted);margin:6px 0 10px">قراءة بس، مش بتغيّر أي بيانات. بتقارن كل طلب حالته "تم التوريد" بحركات التوريد في المخزن.</div>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">'+k(D.del,'طلبات حالتها تم التوريد','var(--accent2)')+k(D.posted,'دخلت المخزن','var(--green)')+k(D.missing.length,'مدخلتش المخزن',D.missing.length?'var(--red)':'var(--green)')
+      +k(D.noName,'منهم اسمها مش موجود في المخزن','var(--yellow)')+k(D.manual,'منهم احتمال اتسجلت يدوي','var(--yellow)')+k(D.noQty,'منهم من غير كمية','var(--muted)')+k(D.postedBad.length,'دخلت بكمية مختلفة عن الطلب','var(--muted)')+'</div>'
+    +(D.missing.length?'<div style="margin-bottom:6px"><button class="q-chip" onclick="_rcExport()">⬇ Excel باللي مدخلش</button></div><div style="overflow-x:auto;max-height:420px;overflow-y:auto"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr><th>#</th><th>البند في الطلب</th><th>الكمية</th><th>المشروع</th><th>تاريخ التوريد</th><th>الاسم في المخزن</th><th>أقرب اسم في المخزن</th><th>توريد يدوي؟</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+      :'<div style="color:var(--green);font-size:.82rem">✅ كل الطلبات المتوردة داخلة المخزن.</div>')+'</div>';}
+function _rcMount(){var t=document.getElementById('tab-purchases');if(!t)return;var h=document.getElementById('rcHost');
+  if(!h){h=document.createElement('div');h.id='rcHost';var p=document.getElementById('prdHost');if(p&&p.nextSibling)t.insertBefore(h,p.nextSibling);else if(p)t.appendChild(h);else{var st=t.querySelector('.section-title');if(st&&st.nextSibling)t.insertBefore(h,st.nextSibling);else t.insertBefore(h,t.firstChild);}}
+  h.innerHTML=_rcHtml();}
 
 function renderInvoices(){
   _initInvoicesListener();
