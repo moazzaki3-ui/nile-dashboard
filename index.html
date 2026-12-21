@@ -492,10 +492,10 @@ async function _hashPw(u,p){
 // ---- Tab groups: shorter, clearer navigation ----
 var _TAB_GROUPS=[
   {id:'proj',label:'🏗 المشاريع',tabs:['portfolio','projects','updates','rates','schedule','developed']},
-  {id:'fin',label:'💰 المالية',tabs:['cashflow','costs','actual_costs','proj_est','proj_cash','invoices','deviations']},
+  {id:'fin',label:'💰 المالية',tabs:['cashflow','actual_costs','proj_est','proj_cash','invoices']},
   {id:'supply',label:'📦 التوريد والمخازن',tabs:['purchases','deliveries','warehouse']},
   {id:'nile',label:'🏭 نايل',tabs:['nile_pr','nile_del','nile_wh']},
-  {id:'team',label:'👥 المكتب الفني',tabs:['tasks_my','tasks_mgr','lic','balances','stdboq']},
+  {id:'team',label:'👥 المكتب الفني',tabs:['tasks_my','tasks_mgr','lic','balances','stdboq','deviations']},
   {id:'execg',label:'🦺 مهندسين التنفيذ',tabs:['exec']},
   {id:'csg',label:'📞 خدمة العملاء',tabs:['cs']},
   {id:'sys',label:'⚙️ تحديث وإدارة',tabs:['chat','admin']}
@@ -1230,7 +1230,7 @@ function _applyTabVisibility(role){
     if((t.id==='actual_costs'||t.id==='proj_est'||t.id==='proj_cash')&&!forced.includes(t.id))allowed=_acAllowed(pr,role); // التكلفة الفعلية والتقديرية: الإدارة العليا افتراضياً
     if(only)allowed=only.includes(t.id);if(role==='admin'||(_fullAcc(role)&&t.id!=='admin'))allowed=true; // أدوار مقيّدة: تابات محددة فقط
     if(t.id==='tasks_mgr')allowed=_tkIsMgr(); // r14: managers only
-    if(t.id==='hq_deliveries')allowed=false; // r17g: Moaz closed the HQ deliveries tab (data kept)
+    if(t.id==='hq_deliveries'||t.id==='costs')allowed=false; // r17g/r17h: Moaz closed the HQ deliveries and costs tabs (data kept)
     if((t.id==='tasks_my'||t.id==='lic')&&!_tkCanSee())allowed=false;
     btn.style.display=allowed?'':'none';
   });
@@ -1548,6 +1548,7 @@ var _ACTV_CFG=[
 })();
 
 function showTab(t){
+  if(t==='hq_deliveries'||t==='costs')return; // r17h: closed tabs
   if(t==='tasks_mgr'&&!_tkIsMgr())return; // r14: managers only (Moaz + Husseiny), whatever the tab permissions say
   if(t==='financial')t='proj_cash'; // r8b: old financial needs tab removed
   if(t==='estimated'||t==='monthly_ach')t='projects'; // r7b: these tabs were removed from the projects group
