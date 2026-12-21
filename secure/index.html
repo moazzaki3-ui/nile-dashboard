@@ -1221,6 +1221,8 @@ const _ROLE_ONLY_TABS={
   hcc:['nile_wh','nile_pr','nile_del'],
   supervisor:['exec'], // r17e: site engineers see only the execution engineers tab
   storekeeper:['warehouse','purchases','deliveries'], // r17u: project warehouse team
+  engineer:['tasks_my','updates','stdboq','balances','deviations','invoices','actual_costs','lic'], // r17z: Technical Office engineers
+  finance:['cashflow','proj_est','proj_cash'], // r17z: finance sees the finance group only
   nile_storekeeper:['nile_wh','nile_pr','nile_del'] // r17u: Nile warehouse team
 };
 function _applyTabVisibility(role){
@@ -1234,7 +1236,7 @@ function _applyTabVisibility(role){
     let allowed=forced.includes(t.id)||!pr||pr[role]!==false;
     if(t.id==='portfolio')allowed=(role==='admin')||!!(pr&&pr[role]===true); // المحفظة: للمسموح لهم صراحةً فقط
     if((t.id==='actual_costs'||t.id==='proj_est'||t.id==='proj_cash')&&!forced.includes(t.id))allowed=_acAllowed(pr,role); // التكلفة الفعلية والتقديرية: الإدارة العليا افتراضياً
-    if(only)allowed=only.includes(t.id);if(role==='admin'||(_fullAcc(role)&&t.id!=='admin'))allowed=true; // أدوار مقيّدة: تابات محددة فقط
+    if(role==='admin'||(_fullAcc(role)&&t.id!=='admin'))allowed=true;if(only&&role!=='admin')allowed=only.includes(t.id); // أدوار مقيّدة: تابات محددة فقط
     if(t.id==='tasks_mgr')allowed=_tkIsMgr(); // r14: managers only
     if(t.id==='ctrl')allowed=(role==='admin');if(t.id==='hq_deliveries'||t.id==='costs')allowed=false; // r17g/r17h: Moaz closed the HQ deliveries and costs tabs (data kept)
     if((t.id==='tasks_my'||t.id==='lic')&&!_tkCanSee())allowed=false;
@@ -1273,8 +1275,12 @@ function renderTabPermissions(){
   const thead='<tr style="background:var(--panel)"><th style="text-align:right;padding:8px 12px">التبويب</th>'
     +'<th style="text-align:center;padding:8px 6px;font-size:.75rem">📊 Engineering Director Ahram</th>'
     +roles.map(r=>'<th style="text-align:center;padding:8px 6px;font-size:.75rem">'+r.label+'</th>').join('')+'</tr>';
-  const rows=_TABS_CONFIG.map(t=>{
+  const _CLOSED=['hq_deliveries','costs'];const _seen={};const _ord=[];(_TAB_GROUPS||[]).forEach(function(g){var ts=g.tabs.filter(function(x){return _CLOSED.indexOf(x)<0&&x!=='admin';}).map(function(x){return _TABS_CONFIG.find(function(c){return c.id===x;});}).filter(Boolean);if(!ts.length)return;_ord.push({_grp:g.label});ts.forEach(function(c){_seen[c.id]=1;_ord.push(c);});});
+  var _rest=_TABS_CONFIG.filter(function(c){return !_seen[c.id]&&_CLOSED.indexOf(c.id)<0;});if(_rest.length){_ord.push({_grp:'أخرى'});_rest.forEach(function(c){_ord.push(c);});}
+  const rows=_ord.map(t=>{
+    if(t._grp)return '<tr><td colspan="'+(roles.length+2)+'" style="background:rgba(99,102,241,.1);font-weight:800;padding:6px 12px;font-size:.82rem">'+t._grp+'</td></tr>';
     const cells=roles.map(r=>{
+      const _only=_ROLE_ONLY_TABS[r.id];if(t.id==='ctrl'||_only){const on=t.id==='ctrl'?false:_only.indexOf(t.id)>=0;return '<td style="text-align:center" title="ثابت للدور ده"><input type="checkbox" id="tp_'+t.id+'_'+r.id+'" '+(on?'checked':'')+' disabled><span style="font-size:.65rem">🔒</span></td>';}
       const chk=((_ROLE_FORCED_TABS[r.id]||[]).includes(t.id))?'checked disabled title="مفتوحة دايماً للدور ده"':(t.id==='portfolio'?(p[t.id]&&p[t.id][r.id]===true):(t.id==='actual_costs'||t.id==='proj_est'||t.id==='proj_cash')?_acAllowed(p[t.id],r.id):(p[t.id]===undefined||p[t.id][r.id]!==false))?'checked':'';
       return '<td style="text-align:center"><input type="checkbox" id="tp_'+t.id+'_'+r.id+'" '+chk+'></td>';
     }).join('');
@@ -1282,6 +1288,7 @@ function renderTabPermissions(){
       +'<td style="text-align:center"><span style="color:var(--green)">✓</span></td>'+cells+'</tr>';
   }).join('');
   return '<div class="card" style="padding:10px 14px;margin-bottom:12px;border:1px solid '+(_TO_FULL?'var(--orange)':'var(--border)')+'"><label style="cursor:pointer;font-weight:700;font-size:.85rem"><input type="checkbox" id="toFullChk" '+(_TO_FULL?'checked':'')+' onchange="_setToFull(this.checked);setTimeout(function(){var tp=document.getElementById(\'tabPermContainer\');if(tp)tp.innerHTML=renderTabPermissions();},50)"> 🔓 فتح كل التابات والتعديلات للمكتب الفني (Technical Office Manager + Engineers) مؤقتاً</label><div style="font-size:.72rem;color:var(--muted);margin-top:4px">'+(_TO_FULL?'مفتوح دلوقتي: الدورين دول شايفين ومعدّلين في كل التابات زي الأدمن، ما عدا لوحة الإدارة. الجدول تحت مش بيتطبق عليهم لحد ما تشيل العلامة.':'مقفول: الدورين دول ماشيين بالجدول تحت.')+'</div></div><div id="tabPermNotice" style="display:none;background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.3);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:.8rem">✅ تم حفظ إعدادات ظهور التبويبات</div>'
+    +'<div style="font-size:.76rem;color:var(--muted);margin:6px 0 8px">🔒 الأدوار دي ليها تابات ثابتة: مهندسين التنفيذ (مهندسين التنفيذ بس، من غير مختصر المدير والتوزيع)، مهندسين المكتب الفني (المكتب الفني من غير توزيع المهام)، أمناء مخازن المشاريع (التوريد والمخازن)، أمناء مخازن نايل (نايل)، المالية (المالية بس). لوحة المتابعة ليك إنت بس.</div>'
     +'<div style="overflow-x:auto"><table class="project-table"><thead>'+thead+'</thead><tbody>'+rows+'</tbody></table></div>'
     +'<p style="font-size:.73rem;color:var(--muted);margin-top:8px">💡 المسؤول يرى دائماً جميع التبويبات — التغييرات تُطبق فور الحفظ على الجلسة الحالية</p>'
     +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">'
@@ -1556,6 +1563,7 @@ var _ACTV_CFG=[
 function showTab(t){
   if(t==='hq_deliveries'||t==='costs')return; // r17h: closed tabs
   if(t==='ctrl'&&window._CURRENT_ROLE!=='admin')return; // r17t: Moaz only
+  if(window._CURRENT_ROLE!=='admin'&&_ROLE_ONLY_TABS[window._CURRENT_ROLE]&&_ROLE_ONLY_TABS[window._CURRENT_ROLE].indexOf(t)<0)return; // r17z: fixed role scopes
   if(t==='tasks_mgr'&&!_tkIsMgr())return; // r14: managers only (Moaz + Husseiny), whatever the tab permissions say
   if(t==='financial')t='proj_cash'; // r8b: old financial needs tab removed
   if(t==='estimated'||t==='monthly_ach')t='projects'; // r7b: these tabs were removed from the projects group
@@ -6568,7 +6576,7 @@ function _qwDays(){return {'الاعمال الترابية':34,'الإحلال'
 var _EX={eng:{},assign:{},weekly:{},sup:{},sheets:{},photos:{},cfg:{}};var _EX_INIT=false;var _EX_SUB='';var _EX_F={eng:'',code:'',from:'',to:''};var _EX_WEEK='';var _EX_PEND=null;
 function _exEsc(s){return _hubEsc(s==null?'':String(s));}
 function _exIsBoss(){return window._CURRENT_ROLE==='admin';}
-function _exCan(){var b=_getBaseRole(window._CURRENT_ROLE||'viewer');return b==='admin'||b==='editor'||b==='engineer'||_exMine();}
+function _exCan(){var b=_getBaseRole(window._CURRENT_ROLE||'viewer');return b==='admin'||b==='editor'||b==='engineer'||_exMine()||window._CURRENT_ROLE==='storekeeper';}
 // r17e: site engineer accounts (role supervisor) see and edit only their own plots
 function _exMine(){return window._CURRENT_ROLE==='supervisor';}
 function _exMyId(){var s=window._CURRENT_SESSION||{};var u=String(s.username||'').toLowerCase(),fn=String(s.fullname||'').trim();var ks=Object.keys(_EX.eng||{});var k='';if(u)k=ks.find(function(x){return String(_EX.eng[x].user||'').toLowerCase()===u;})||'';if(!k&&fn)k=ks.find(function(x){return !_EX.eng[x].user&&String(_EX.eng[x].name||'').trim()===fn;})||'';return k;}
