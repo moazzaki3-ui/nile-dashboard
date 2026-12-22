@@ -808,7 +808,13 @@ let _EXTRA_ROLES={}; // { id: {label, baseRole} }
 var _TO_FULL_ROLES=['editor','engineer'];var _TO_FULL=true;
 function _fullAcc(role){return _TO_FULL&&_TO_FULL_ROLES.indexOf(role)>=0;}
 function _isAdm(role){return role==='admin'||_fullAcc(role);}
-function _initToFullListener(){if(window._toFullInit)return;window._toFullInit=true;_DB.ref('/perm_flags/to_full').on('value',function(s){var v=s.val();var nv=(v!==false);if(nv!==_TO_FULL){_TO_FULL=nv;try{_TAB_PERM_CACHE=_TAB_PERM_CACHE;applyPermissions(window._CURRENT_ROLE||'viewer');if(typeof refreshAll==='function')refreshAll();}catch(e){}}else{_TO_FULL=nv;}});}
+// r18g: accounts Moaz removes from the admin tab stay removed, built-in ones included (perm_flags/removed_users, admin-only write)
+function _applyRemovedUsers(o){Object.keys(o||{}).forEach(function(u){if(o[u]&&_REMOVED_USERS.indexOf(u)<0)_REMOVED_USERS.push(u);});
+  try{if(typeof _TK_TEAM!=='undefined')_TK_TEAM=_TK_TEAM.filter(function(t){return _REMOVED_USERS.indexOf(t.u)<0;});}catch(e){}}
+try{_applyRemovedUsers(JSON.parse(localStorage.getItem('nile_removed_users')||'{}'));}catch(e){}
+function _initRemovedUsersListener(){if(window._rmUsersInit)return;window._rmUsersInit=true;_DB.ref('/perm_flags/removed_users').on('value',function(s){var v=s.val()||{};try{localStorage.setItem('nile_removed_users',JSON.stringify(v));}catch(e){}_applyRemovedUsers(v);
+  try{var a=document.getElementById('tab-admin');if(a&&!a.classList.contains('hidden'))renderAdminPanel();}catch(e){}},function(){});}
+function _initToFullListener(){_initRemovedUsersListener();if(window._toFullInit)return;window._toFullInit=true;_DB.ref('/perm_flags/to_full').on('value',function(s){var v=s.val();var nv=(v!==false);if(nv!==_TO_FULL){_TO_FULL=nv;try{_TAB_PERM_CACHE=_TAB_PERM_CACHE;applyPermissions(window._CURRENT_ROLE||'viewer');if(typeof refreshAll==='function')refreshAll();}catch(e){}}else{_TO_FULL=nv;}});}
 function _setToFull(on){if(!(window._CURRENT_ROLE==='admin'))return;_TO_FULL=!!on;_DB.ref('/perm_flags/to_full').set(!!on).then(function(){_fbOk();}).catch(function(e){_fbErr('perm_flags',e);});try{addChangelog('الصلاحيات — '+(on?'فتح':'قفل')+' كل التابات والتعديلات للمكتب الفني');}catch(e){}}
 function _getBaseRole(role){
   if(_fullAcc(role))return 'admin'; // r10: technical office acts as admin (except the admin panel)
@@ -1142,6 +1148,7 @@ async function addUser(){
   renderAdminPanel();
 }
 function removeUser(uname){
+  if(window._CURRENT_ROLE==='admin'){_DB.ref('perm_flags/removed_users/'+String(uname).replace(/[.#$\[\]\/]/g,'_')).set(true).then(function(){_fbOk();}).catch(function(e){_fbErr('perm_flags',e);});_applyRemovedUsers((function(){var o={};o[uname]=true;return o;})());try{addChangelog('المستخدمين — حذف حساب '+uname);}catch(e){}}
   Object.keys(_AUTH_ACC||{}).forEach(function(uid){var a=_AUTH_ACC[uid];if(a&&String(a.username||'').toLowerCase()===String(uname).toLowerCase())_DB.ref('auth_accounts/'+uid).remove().catch(function(e){_fbErr('auth_accounts',e);});});
   _saveUsers(_getUsers().filter(x=>x.username!==uname));
   renderAdminPanel();
