@@ -420,6 +420,25 @@ function _wrapDb(db){
   }};
 }
 const _DB=_wrapDb(firebase.database());
+// ---------- r18e: activity log — who did what on the dashboard (last actions show on Moaz's control page) ----------
+var _ACT_ORIG_REF=_DB.ref,_ACT_LAST_CL=0,_ACT_THR={},_ACT_LIST={},_ACT_ON=false;
+var _ACT_SKIP=['activity_log','progress_log','drive_sheets','backups','auth_requests','presence','.info'];
+var _ACT_LBL={dashboard_data:'تقرير الموقف والمشاريع',project_phases:'مراحل التسليم',project_status:'حالة المشاريع',deliveries:'التوريدات',warehouse:'المخازن',warehouse_cat:'تصنيف أصناف المخزن',purchase_orders:'طلبات الشراء',pr_drafts:'طلبات الشراء من العجز',invoices:'المستخلصات',invoices_codemap:'المستخلصات',invoices_contractors:'أسماء المقاولين',boq_data:'الأرصدة',std_boq:'الحصر المعياري',std_items:'بنود الحصر المعياري',follow_up_boq:'تقارير المتابعة',fup_dev_extra:'تقارير المتابعة',deviations_data:'الانحرافات',dev_static_notes:'ملاحظات الانحرافات',tasks:'المهام',inquiries:'الاستفسارات',drawings:'الرسومات',contracts_files:'العقود',contracts:'عقود المقاولين',actual_costs:'التكلفة الفعلية',actual_costs_hist:'التكلفة الفعلية',actual_costs_items:'التكلفة الفعلية',proj_est:'التكلفة التقديرية',lic_drawings:'رسومات التراخيص',hq_deliveries:'توريدات المقر',users:'المستخدمين',tab_perm:'صلاحيات التابات',section_perm:'صلاحيات الأقسام',auth_accounts:'الحسابات',perm_flags:'الصلاحيات',cost_prices:'الأسعار',exec_imgs:'صور التوريدات',cs_data:'خدمة العملاء'};
+var _ACT_EXEC={photos:'رفع صور الموقع',weekly:'التقرير الأسبوعي',sup:'التوريدات اليومية',sheets:'شيتات التوريد',assign:'توزيع القطع',eng:'مهندسين التنفيذ',cfg:'إعدادات مهندسين التنفيذ'};
+function _actWho(){var s=window._CURRENT_SESSION||{};var u='';try{u=_tkMe();}catch(e){}return {by:u||String(s.username||''),name:String(s.fullname||s.name||u||'')};}
+function _actPush(rec){try{var w=_actWho();if(!w.by)return;rec.by=w.by;rec.name=w.name;rec.at=new Date().toISOString();var pr=_ACT_ORIG_REF.call(_DB,'activity_log').push(rec);if(pr&&pr.catch)pr.catch(function(){});}catch(e){}}
+function _actLog(text){_ACT_LAST_CL=Date.now();_actPush({text:String(text||'').slice(0,200),k:'c'});}
+function _actNote(path){var p=String(path||'').replace(/^\/+/,'');var seg=p.split('/');var root=seg[0];if(!root||_ACT_SKIP.indexOf(root)>=0)return;
+  var lbl=root==='exec'?(_ACT_EXEC[seg[1]]||'مهندسين التنفيذ'):(_ACT_LBL[root]||root);var w=_actWho();if(!w.by)return;
+  var key=w.by+'|'+lbl,now=Date.now();if(_ACT_THR[key]&&now-_ACT_THR[key]<60000)return;_ACT_THR[key]=now;
+  setTimeout(function(){if(Math.abs(_ACT_LAST_CL-now)<6000)return;_actPush({text:'عدّل في '+lbl,k:'w',root:root});},3000);}
+_DB.ref=function(path){var r=_ACT_ORIG_REF.apply(_DB,arguments);if(!r||typeof r!=='object')return r;
+  return new Proxy(r,{get:function(t,prop){var v=t[prop];if(typeof v!=='function')return v;
+    if(prop==='set'||prop==='update'||prop==='remove'||prop==='push'){return function(){if(!(prop==='push'&&!arguments.length))_actNote(path);return v.apply(t,arguments);};}
+    return v.bind(t);}});};
+function _actInit(){if(_ACT_ON)return;_ACT_ON=true;_ACT_ORIG_REF.call(_DB,'activity_log').limitToLast(40).on('value',function(s){_ACT_LIST=s.val()||{};var el=document.getElementById('tab-ctrl');if(el&&!el.classList.contains('hidden'))renderCtrl();},function(e){_fbErr('activity_log',e);});}
+function _actAgo(iso){var d=(Date.now()-new Date(iso).getTime())/60000;if(!(d>=0))return '';if(d<1)return 'دلوقتي';if(d<60)return 'من '+Math.round(d)+' دقيقة';if(d<1440)return 'من '+Math.round(d/60)+' ساعة';return new Date(iso).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'});}
+function _actLast(n){return Object.keys(_ACT_LIST).map(function(k){return _ACT_LIST[k]||{};}).filter(function(x){return x.at;}).sort(function(a,b){return String(b.at).localeCompare(String(a.at));}).slice(0,n);}
 let _FB_OK=true;
 function _fbErr(path,err){
   console.error('Firebase error ['+path+']:',err.message||err);
@@ -2954,6 +2973,7 @@ function addChangelog(entry){
   const now = new Date();
   const time = now.getHours().toString().padStart(2,'0') + ':' + now.getMinutes().toString().padStart(2,'0');
   changelog.unshift({time, text: entry, date: now.toLocaleDateString('ar-EG')});
+  try{_actLog(entry);}catch(e){} // r18e: who did it
   renderChangelog();
   saveToStorage(); // save immediately to Firebase so all users see it
 }
@@ -7016,6 +7036,7 @@ function renderCtrl(){var el=document.getElementById('tab-ctrl');if(!el)return;i
   var red=al.filter(function(x){return x.l==='red';}).length;
   C.push(_ctCard('🔔','التنبيهات',[_ctK(al.length,'تنبيه'),_ctK(red,'عاجل','var(--red)'),_ctK(al.length-red,'متابعة','var(--yellow)')],al.map(function(x){return {t:_ctDot(x.l)+x.t+' ↗',go:x.go};}),[],'✅ مفيش تنبيهات دلوقتي.'));
   // 2) status report
+  try{_actInit();var _al=_actLast(4);C.push(_ctCard('🕘','آخر 4 حاجات اتعملت على الداشبورد',[],_al.map(function(x){return {t:'<b>'+_ctE(x.name||x.by)+'</b>: '+_ctE(x.text)+' <span style="color:var(--muted);font-size:.72rem">· '+_ctE(_actAgo(x.at))+'</span>'};}),[],'لسه مفيش حاجات متسجلة. التسجيل بدأ من النهارده، وأي تعديل جديد هيظهر هنا.'));}catch(e){} // r18e
   var st=A.st;C.push(_ctCard('📝','تقرير الموقف',[_ctK(st.n,'قطعة تحت التنفيذ'),_ctK(st.avg+'%','متوسط المنجز','var(--accent2)'),_ctK(st.pl!=null?st.pl+'%':'—','متوسط المخطط'),_ctK(st.late.length,'متأخرة',st.late.length?'var(--red)':'var(--green)')],
     st.late.slice(0,5).map(function(x){return {t:_ctDot('red')+'<b>'+_ctE(x.n||_ctPN(x.c))+'</b>: منجز '+x.a+'% مقابل مخطط '+x.pl+'% ('+Math.round(x.d)+')',go:"openProjectHub('"+x.c+"')"};}),[['تقرير الموقف',"_ctGo('updates')"],['التحديثات',"_ctGo('rates')"]],'✅ مفيش قطعة متأخرة عن الخطة.'));
   // 3) deviations
