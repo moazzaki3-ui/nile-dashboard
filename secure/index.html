@@ -257,6 +257,7 @@ header .sub{font-size:.72rem;color:#a5b4fc;margin-top:1px}
   <div class="tab" onclick="showTab('drw_exec')">🛠 رسومات تنفيذ</div>
   <div class="tab" onclick="showTab('inq')">💬 استفسارات</div>
   <div class="tab" onclick="showTab('ctrf')">📑 العقود</div>
+  <div class="tab" onclick="showTab('pics_any')">📸 صور أي مشروع</div>
   <div class="tab" id="adminTab" onclick="showTab('admin')" style="display:none">⚙️ الإدارة</div>
 </div>
 
@@ -502,7 +503,7 @@ var _TAB_GROUPS=[
   {id:'supply',label:'📦 التوريد والمخازن',tabs:['purchases','deliveries','warehouse']},
   {id:'nile',label:'🏭 نايل',tabs:['nile_pr','nile_del','nile_wh']},
   {id:'team',label:'👥 المكتب الفني',tabs:['tasks_mgr','tasks_my','updates','stdboq','balances','deviations','invoices','actual_costs','lic','drw','drw_exec','inq','ctrf'],ordered:true},
-  {id:'execg',label:'🦺 مهندسين التنفيذ',tabs:['exec','inq','ctrf']}, // r18b: inquiries also here for site engineers
+  {id:'execg',label:'🦺 مهندسين التنفيذ',tabs:['exec','pics_any','inq','ctrf']}, // r18b: inquiries also here for site engineers
   {id:'csg',label:'📞 خدمة العملاء',tabs:['cs']},
   {id:'sys',label:'⚙️ تحديث وإدارة',tabs:['chat','admin']}
 ];
@@ -1198,6 +1199,7 @@ const _TABS_CONFIG=[
   {id:'drw_exec',label:'🛠 رسومات تنفيذ'},
   {id:'inq',label:'💬 استفسارات'},
   {id:'ctrf',label:'📑 العقود'},
+  {id:'pics_any',label:'📸 صور أي مشروع'},
 ];
 let _TAB_PERM_CACHE=null;let _fbTabPermInit=false;
 function _getTabPerm(){
@@ -1229,7 +1231,7 @@ const _ROLE_FORCED_TABS={
 const _ROLE_ONLY_TABS={
   ceo:['nile_wh','nile_pr','nile_del'],
   hcc:['nile_wh','nile_pr','nile_del'],
-  supervisor:['exec','inq','ctrf'], // r18: + inquiries chat; r17e: site engineers see only the execution engineers tab
+  supervisor:['exec','pics_any','inq','ctrf'], // r18: + inquiries chat; r17e: site engineers see only the execution engineers tab
   storekeeper:['warehouse','purchases','deliveries'], // r17u: project warehouse team
   engineer:['tasks_my','updates','stdboq','balances','deviations','invoices','actual_costs','lic','drw','drw_exec','inq','ctrf'], // r18 drawings + inquiries; r17z: Technical Office engineers
   finance:['cashflow','proj_est','proj_cash'], // r17z: finance sees the finance group only
@@ -1605,6 +1607,7 @@ function showTab(t){
   if(t==='stdboq'){renderStdBoq();}
   if(t==='drw'||t==='drw_exec'||t==='ctrf'){renderDrw(t);}
   if(t==='inq'){renderInq();}
+  if(t==='pics_any'){renderPicsAny();}
   if(t==='purchases'){renderPurchases();}
   if(t==='costs'){renderCosts();}
   if(t==='actual_costs'){renderActualCosts();}
@@ -1619,7 +1622,7 @@ function showTab(t){
   if(t==='nile_del'){renderNileDel();}
   if(t==='portfolio'){try{_renderAlerts();}catch(e){}}
   if(typeof _applySectionPerms==='function')_applySectionPerms(t);
-  ['portfolio','projects','updates','cashflow','financial','rates','developed','estimated','deviations','chat','deliveries','hq_deliveries','monthly_ach','warehouse','invoices','balances','stdboq','purchases','costs','actual_costs','proj_est','proj_cash','schedule','cs','admin','nile_wh','nile_pr','nile_del','exec','tasks_mgr','tasks_my','lic','ctrl','drw','drw_exec','inq','ctrf'].forEach(id=>{
+  ['portfolio','projects','updates','cashflow','financial','rates','developed','estimated','deviations','chat','deliveries','hq_deliveries','monthly_ach','warehouse','invoices','balances','stdboq','purchases','costs','actual_costs','proj_est','proj_cash','schedule','cs','admin','nile_wh','nile_pr','nile_del','exec','tasks_mgr','tasks_my','lic','ctrl','drw','drw_exec','inq','ctrf','pics_any'].forEach(id=>{
     const el=document.getElementById('tab-'+id);if(el)el.classList.toggle('hidden',id!==t);
   });
   document.querySelectorAll('.tab').forEach(el=>{
@@ -7414,7 +7417,7 @@ function _sbShowPreview(){var el=document.getElementById('stdBoqPreview');if(!el
 // ---------- Google Drive (Moaz's Apps Script, version 3) ----------
 var _DRV={url:'',v:null,init:false,busy:0};
 function _drvInit(){if(_DRV.init)return;_DRV.init=true;_DB.ref('exec/cfg/photo_url').on('value',function(s){var u=String(s.val()||'');_DRV.url=/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)?u:'';_DRV.v=null;_drvRefresh();},function(e){_fbErr('exec_cfg',e);});}
-function _drvRefresh(){['drw','drw_exec','ctrf'].forEach(function(t){var el=document.getElementById('tab-'+t);if(el&&!el.classList.contains('hidden'))renderDrw(t);});}
+function _drvRefresh(){try{var _pa=document.getElementById('tab-pics_any');if(_pa&&!_pa.classList.contains('hidden')&&!_PA_BUSY)renderPicsAny();}catch(e){}['drw','drw_exec','ctrf'].forEach(function(t){var el=document.getElementById('tab-'+t);if(el&&!el.classList.contains('hidden'))renderDrw(t);});}
 function _drvPost(body){return fetch(_DRV.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}).then(function(r){return r.json();});}
 function _drvVersion(){if(!_DRV.url)return Promise.resolve(0);if(_DRV.v!=null)return Promise.resolve(_DRV.v);
   return _drvPost({op:'ping'}).then(function(j){_DRV.v=(j&&j.ok&&+j.v)||0;return _DRV.v;}).catch(function(){return 0;});}
@@ -7513,6 +7516,38 @@ function _inqSend(){var b=document.getElementById('inqText');var t=String(b&&b.v
   var id='q'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);b.value='';_INQ[id]=rec;
   _DB.ref('inquiries/'+id).set(rec).then(function(){_fbOk();}).catch(function(e){_fbErr('inquiries',e);var m=document.getElementById('inqMsg');if(m){m.textContent='⚠ الرسالة متبعتتش، جرّب تاني';m.style.color='var(--red)';}});renderInq();}
 // ============ / r18 ============
+// ---------- r18d: 📸 صور أي مشروع — site engineers pick any project from the list or type a name, photos go to Drive (Ahram/صور المواقع/<name>/<day>) ----------
+var _PA_BUSY=false,_PA_MSG=null;
+function renderPicsAny(){var el=document.getElementById('tab-pics_any');if(!el)return;_drvInit();
+  var opts='<option value="">— اختار من القايمة —</option>'+PROJECTS.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),undefined,{numeric:true});}).map(function(p){return '<option value="'+_drE(p.code)+'">'+_drE(p.name)+'</option>';}).join('');
+  var FS='background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 10px;font-family:Cairo,sans-serif;font-size:.85rem';
+  el.innerHTML='<div class="section-title">📸 صور أي مشروع <span style="font-size:.72rem;font-weight:400;color:var(--muted)">اختار المشروع من القايمة أو اكتب اسمه، والصور بتتحفظ على الدرايف</span></div>'
+    +(!_DRV.url?'<div class="chart-card" style="color:var(--muted)">رفع الصور لسه مش متفعّل. كلّم م. معاذ.</div>':
+    '<div class="chart-card" style="display:flex;flex-direction:column;gap:10px;max-width:560px">'
+    +'<select id="paPlot" onchange="if(this.value)document.getElementById(\'paName\').value=\'\'" style="'+FS+'">'+opts+'</select>'
+    +'<input id="paName" oninput="if(this.value.trim())document.getElementById(\'paPlot\').value=\'\'" placeholder="أو اكتب اسم المشروع لو مش في القايمة" style="'+FS+'">'
+    +'<input id="paNote" placeholder="ملاحظة (اختياري)" style="'+FS+'">'
+    +'<label class="q-chip on" style="text-align:center;cursor:pointer;padding:12px">📷 اختار الصور وارفعها<input id="paFiles" type="file" accept="image/*" multiple style="display:none" onchange="_paUpload()"></label>'
+    +'<div id="paMsg" style="font-size:.86rem;font-weight:700;min-height:1em;color:'+((_PA_MSG||{}).c||'var(--muted)')+'">'+_drE((_PA_MSG||{}).x||'')+'</div></div>');}
+function _paUpload(){var url=_DRV.url;var inp=document.getElementById('paFiles');var files=inp&&inp.files?Array.prototype.slice.call(inp.files):[];
+  var say=function(x,c){_PA_MSG={x:x,c:c||'var(--muted)'};var m=document.getElementById('paMsg');if(m){m.textContent=x;m.style.color=c||'var(--muted)';}};
+  var reset=function(){if(inp)inp.value='';};if(!files.length)return;
+  var code=(document.getElementById('paPlot')||{}).value||'';var typed=String((document.getElementById('paName')||{}).value||'').trim().slice(0,60);
+  var name=code?(_projName(code)||code):typed;
+  if(!name){say('⚠ اختار المشروع أو اكتب اسمه الأول','var(--red)');reset();return;}
+  if(_PA_BUSY){say('⏳ استنى الرفع اللي شغال يخلص','var(--yellow)');reset();return;}
+  if(!url){say('رفع الصور لسه مش متفعّل.','var(--red)');reset();return;}
+  var u=null;try{u=firebase.auth().currentUser;}catch(e){}if(!u){say('⚠ سجّل دخول تاني وجرّب','var(--red)');reset();return;}
+  var note=String((document.getElementById('paNote')||{}).value||'').trim();
+  _PA_BUSY=true;var done=0,srv=0;var bid='a'+Date.now().toString(36);
+  u.getIdToken().then(function(tok){var chain=Promise.resolve();files.forEach(function(f,i){chain=chain.then(function(){say('⏳ جاري الرفع '+(i+1)+' من '+files.length);return _exPicsShrink(f);}).then(function(b64){
+      var body={token:tok,plot:name,bid:bid,i:i,mime:'image/jpeg',data:b64,note:note};if(code)body.code=code;
+      return fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}).then(function(r){return r.json();});})
+    .then(function(j){if(!j||!j.ok)throw new Error(j&&j.err||'fail');done++;if(j.logged)srv++;});});return chain;})
+   .then(function(){say(done>1?'✅ تم رفع '+done+' صور لـ '+name+' بنجاح':'✅ تم رفع الصورة لـ '+name+' بنجاح','var(--green)');})
+   .catch(function(e){var t=String(e&&e.message||'');say((done?'اترفع '+done+' من '+files.length+'، والباقي ':'')+(t==='auth'?'⚠ الرفع اترفض لأن حسابك مش معتمد':'⚠ الرفع موقف، جرّب تاني'),'var(--red)');})
+   .then(function(){if(code&&done>srv){var rec={code:code,by:_tkMe(),at:new Date().toISOString(),n:done-srv};_DB.ref('exec/photos/'+bid+'_c').set(rec).catch(function(){});}
+     _PA_BUSY=false;reset();var ni=document.getElementById('paNote');if(ni&&done)ni.value='';});}
 
 function renderInvoices(){
   _initInvoicesListener();
@@ -13321,6 +13356,7 @@ function _renderUpdKpis(execProjects,updMap){
 <div id="tab-drw_exec" class="content hidden"></div>
 <div id="tab-inq" class="content hidden"></div>
 <div id="tab-ctrf" class="content hidden"></div>
+<div id="tab-pics_any" class="content hidden"></div>
 
 <!-- PURCHASES TAB -->
 <div id="tab-purchases" class="content hidden"></div>
