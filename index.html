@@ -253,6 +253,9 @@ header .sub{font-size:.72rem;color:#a5b4fc;margin-top:1px}
   <div class="tab" onclick="showTab('tasks_mgr')">🗂️ توزيع المهام</div>
   <div class="tab" onclick="showTab('tasks_my')">✅ مهامي</div>
   <div class="tab" onclick="showTab('lic')">📐 رسومات تراخيص</div>
+  <div class="tab" onclick="showTab('drw')">📐 الرسومات</div>
+  <div class="tab" onclick="showTab('drw_exec')">🛠 رسومات تنفيذ</div>
+  <div class="tab" onclick="showTab('inq')">💬 استفسارات</div>
   <div class="tab" id="adminTab" onclick="showTab('admin')" style="display:none">⚙️ الإدارة</div>
 </div>
 
@@ -497,7 +500,7 @@ var _TAB_GROUPS=[
   {id:'fin',label:'💰 المالية',tabs:['cashflow','proj_est','proj_cash']},
   {id:'supply',label:'📦 التوريد والمخازن',tabs:['purchases','deliveries','warehouse']},
   {id:'nile',label:'🏭 نايل',tabs:['nile_pr','nile_del','nile_wh']},
-  {id:'team',label:'👥 المكتب الفني',tabs:['tasks_mgr','tasks_my','updates','stdboq','balances','deviations','invoices','actual_costs','lic'],ordered:true},
+  {id:'team',label:'👥 المكتب الفني',tabs:['tasks_mgr','tasks_my','updates','stdboq','balances','deviations','invoices','actual_costs','lic','drw','drw_exec','inq'],ordered:true},
   {id:'execg',label:'🦺 مهندسين التنفيذ',tabs:['exec']},
   {id:'csg',label:'📞 خدمة العملاء',tabs:['cs']},
   {id:'sys',label:'⚙️ تحديث وإدارة',tabs:['chat','admin']}
@@ -1189,6 +1192,9 @@ const _TABS_CONFIG=[
   {id:'tasks_mgr',label:'🗂️ توزيع المهام'},
   {id:'tasks_my',label:'✅ مهامي'},
   {id:'lic',label:'📐 رسومات تراخيص'},
+  {id:'drw',label:'📐 الرسومات'},
+  {id:'drw_exec',label:'🛠 رسومات تنفيذ'},
+  {id:'inq',label:'💬 استفسارات'},
 ];
 let _TAB_PERM_CACHE=null;let _fbTabPermInit=false;
 function _getTabPerm(){
@@ -1220,9 +1226,9 @@ const _ROLE_FORCED_TABS={
 const _ROLE_ONLY_TABS={
   ceo:['nile_wh','nile_pr','nile_del'],
   hcc:['nile_wh','nile_pr','nile_del'],
-  supervisor:['exec'], // r17e: site engineers see only the execution engineers tab
+  supervisor:['exec','inq'], // r18: + inquiries chat; r17e: site engineers see only the execution engineers tab
   storekeeper:['warehouse','purchases','deliveries'], // r17u: project warehouse team
-  engineer:['tasks_my','updates','stdboq','balances','deviations','invoices','actual_costs','lic'], // r17z: Technical Office engineers
+  engineer:['tasks_my','updates','stdboq','balances','deviations','invoices','actual_costs','lic','drw','drw_exec','inq'], // r18 drawings + inquiries; r17z: Technical Office engineers
   finance:['cashflow','proj_est','proj_cash'], // r17z: finance sees the finance group only
   nile_storekeeper:['nile_wh','nile_pr','nile_del'] // r17u: Nile warehouse team
 };
@@ -1594,6 +1600,8 @@ function showTab(t){
   if(t==='lic'){renderLic();}
   if(t==='balances'){renderBalances();}
   if(t==='stdboq'){renderStdBoq();}
+  if(t==='drw'||t==='drw_exec'){renderDrw(t);}
+  if(t==='inq'){renderInq();}
   if(t==='purchases'){renderPurchases();}
   if(t==='costs'){renderCosts();}
   if(t==='actual_costs'){renderActualCosts();}
@@ -1608,7 +1616,7 @@ function showTab(t){
   if(t==='nile_del'){renderNileDel();}
   if(t==='portfolio'){try{_renderAlerts();}catch(e){}}
   if(typeof _applySectionPerms==='function')_applySectionPerms(t);
-  ['portfolio','projects','updates','cashflow','financial','rates','developed','estimated','deviations','chat','deliveries','hq_deliveries','monthly_ach','warehouse','invoices','balances','stdboq','purchases','costs','actual_costs','proj_est','proj_cash','schedule','cs','admin','nile_wh','nile_pr','nile_del','exec','tasks_mgr','tasks_my','lic','ctrl'].forEach(id=>{
+  ['portfolio','projects','updates','cashflow','financial','rates','developed','estimated','deviations','chat','deliveries','hq_deliveries','monthly_ach','warehouse','invoices','balances','stdboq','purchases','costs','actual_costs','proj_est','proj_cash','schedule','cs','admin','nile_wh','nile_pr','nile_del','exec','tasks_mgr','tasks_my','lic','ctrl','drw','drw_exec','inq'].forEach(id=>{
     const el=document.getElementById('tab-'+id);if(el)el.classList.toggle('hidden',id!==t);
   });
   document.querySelectorAll('.tab').forEach(el=>{
@@ -4656,28 +4664,10 @@ function renderDeviations(){
           '<td style="padding:7px 10px;font-size:.72rem;color:'+clr+';">'+(pct<=0?'💧 توفير في الخامات':pct<5?'✓ ضمن المعقول':'✗ تجاوز في الخامات')+'</td>'+
         '</tr>';
       });
-      // Work (execution) deviations: invoice execQty vs stdQtyWork
+      // r18: contractor items carry no deviation. Moaz alone sees items whose paid certificates go above the takeoff
       let workRows='';let workCount=0;let workOver=0;
-      _STD_BOQ_DATA.forEach(std=>{
-        if(!(std.stdQtyWork>0))return;
-        const relInv=_INVOICES_DATA.filter(d=>d.project===std.project&&d.item===std.item);
-        if(!relInv.length)return;
-        const totalExec=relInv.reduce((s,d)=>s+(d.execQty||0),0);
-        const diff=totalExec-std.stdQtyWork;
-        const pct=diff/std.stdQtyWork*100;
-        if(Math.abs(pct)<0.01)return;
-        workCount++;if(pct>0)workOver++;
-        const clr=pct<=0?'#22d3ee':pct<5?'var(--green)':pct<10?'var(--orange)':'var(--red)';
-        workRows+='<tr style="'+(workCount%2===0?'background:rgba(255,255,255,.025)':'')+'">'+
-          '<td style="padding:7px 10px;color:var(--muted);text-align:center;font-size:.72rem">'+workCount+'</td>'+
-          '<td style="padding:7px 10px"><b style="color:var(--accent2)">'+(_projName(std.project)||std.project)+'</b></td>'+
-          '<td style="padding:7px 10px;font-weight:700">'+std.item+'</td>'+
-          '<td style="padding:7px 10px;text-align:center;color:var(--accent2)">'+std.stdQtyWork.toLocaleString()+' '+(std.unit||'')+'</td>'+
-          '<td style="padding:7px 10px;text-align:center">'+totalExec.toLocaleString()+' '+(std.unit||'')+'</td>'+
-          '<td style="padding:7px 10px;text-align:center;font-weight:700;color:'+clr+'">'+(pct>0?'+':'')+pct.toFixed(2)+'%</td>'+
-          '<td style="padding:7px 10px;font-size:.72rem;color:'+clr+';">'+(pct<=0?'💧 توفير في الأعمال':pct<5?'✓ ضمن المعقول':'✗ تجاوز في الأعمال')+'</td>'+
-        '</tr>';
-      });
+      if(_drIsBoss()){try{_initInvoicesListener();}catch(e){}_drCtrOver().forEach(function(x){workCount++;workOver++;
+        workRows+='<tr><td style="padding:7px 10px;color:var(--muted);text-align:center;font-size:.72rem">'+workCount+'</td><td style="padding:7px 10px"><b style="color:var(--accent2)">'+_drE(_projName(x.s.project)||x.s.project)+'</b></td><td style="padding:7px 10px;font-weight:700">'+_drE(x.s.item)+'</td><td style="padding:7px 10px;text-align:center;color:var(--orange)">'+x.p.stdQ.toLocaleString()+' '+_drE(x.s.unit||'')+'</td><td style="padding:7px 10px;text-align:center">'+(x.p.q?x.p.q.toLocaleString():'—')+(x.p.amt?'<br><span style="font-size:.7rem;color:var(--muted)">'+_mxFmt(x.p.amt)+' جم</span>':'')+'</td><td style="padding:7px 10px;font-size:.72rem;color:var(--red);font-weight:700">⚠ المصروف أكبر من '+(x.p.overQ?'الكمية':'قيمة الحصر')+'</td></tr>';});}
       const hasAuto=matCount>0||workCount>0;
       return hasAuto?
         '<div class="section-title" style="margin-top:20px">🔄 انحرافات الحصر المعياري — مزامنة تلقائية <span style="font-size:.7rem;color:var(--green);font-weight:400">مُحدَّث في الوقت الحقيقي</span></div>'+
@@ -4686,7 +4676,7 @@ function renderDeviations(){
           '<div class="chart-card" style="margin-bottom:12px"><div class="chart-title">📦 انحرافات الخامات (توريدات) — '+matCount+' بند / '+matOver+' بند متجاوز</div><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.82rem"><thead><tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:.72rem"><th>#</th><th>المشروع</th><th>البند</th><th style="color:var(--green)">الكمية المعيارية</th><th>المستخدم الفعلي</th><th>الانحراف %</th><th>التقييم</th></tr></thead><tbody>'+matRows+'</tbody></table></div></div>'
         :'')+
         (workCount>0?
-          '<div class="chart-card" style="margin-bottom:14px"><div class="chart-title">⚙️ انحرافات الأعمال (مستخلصات) — '+workCount+' بند / '+workOver+' بند متجاوز</div><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.82rem"><thead><tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:.72rem"><th>#</th><th>المشروع</th><th>البند</th><th style="color:var(--accent2)">كميات أعمال معيارية</th><th>المنفذ الفعلي</th><th>الانحراف %</th><th>التقييم</th></tr></thead><tbody>'+workRows+'</tbody></table></div></div>'
+          '<div class="chart-card" style="margin-bottom:14px;border:1px solid rgba(239,68,68,.35)"><div class="chart-title">🔧 تنبيه ليك: مقاولين اتصرفلهم في المستخلصات أكتر من الحصر — '+workCount+' بند</div><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.82rem"><thead><tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:.72rem"><th>#</th><th>المشروع</th><th>البند</th><th style="color:var(--orange)">كمية المقاول</th><th>اتصرف</th><th>التنبيه</th></tr></thead><tbody>'+workRows+'</tbody></table></div></div>'
         :'')
       :'';
     })()+
@@ -5733,6 +5723,7 @@ function _initInvoicesListener(){
     try{localStorage.setItem(_INV_KEY,JSON.stringify(_INVOICES_DATA));}catch(e){}
     const tab=document.getElementById('tab-invoices');
     if(tab&&!tab.classList.contains('hidden'))renderInvoices();
+    try{['balances','stdboq'].forEach(function(t){const _e=document.getElementById('tab-'+t);if(_e&&!_e.classList.contains('hidden'))(t==='balances'?renderBalances:renderStdBoq)();});}catch(e){} // r18: contractor paid amounts
   },function(err){
     _fbErr('invoices',err);
     try{_INVOICES_DATA=JSON.parse(localStorage.getItem(_INV_KEY)||'[]');}catch(e){}
@@ -7008,6 +6999,7 @@ function renderCtrl(){var el=document.getElementById('tab-ctrl');if(!el)return;i
   if(A.st.late.length)al.push({l:'red',t:'⏱ <b>'+A.st.late.length+'</b> قطعة متأخرة عن الخطة بأكتر من 5%',go:"_ctGo('updates')"});
   if(A.tk.S.late)al.push({l:'red',t:'🗂️ <b>'+A.tk.S.late+'</b> مهمة متأخرة في المكتب الفني',go:"_ctGo('tasks_mgr')"});
   if(A.dv.over.length)al.push({l:'red',t:'📉 <b>'+A.dv.over.length+'</b> بند خامات متجاوز الحصر بأكتر من 5%',go:"_ctGo('deviations')"});
+  try{_initStdBoqListener();_initInvoicesListener();var _co=_drCtrOver();if(_co.length)al.push({l:'red',t:'🔧 <b>'+_co.length+'</b> بند مقاول اتصرفله في المستخلصات أكتر من الحصر',go:"_ctGo('balances')"});}catch(e){} // r18
   if(A.wh.crit)al.push({l:'red',t:'🏭 <b>'+A.wh.crit+'</b> صنف تحت الحد الأدنى أو بالسالب في المخزن',go:"_ctGo('warehouse')"});
   if(A.ex&&A.ex.tot.n&&A.ex.tot.rep<A.ex.tot.n)al.push({l:'yellow',t:'🦺 <b>'+(A.ex.tot.n-A.ex.tot.rep)+'</b> قطعة من غير تقرير أسبوعي الأسبوع ده',go:"_ctGo('exec','boss')"});
   if(A.ex&&A.ex.tot.issues)al.push({l:'yellow',t:'🦺 <b>'+A.ex.tot.issues+'</b> تقرير أسبوعي فيه معوقات',go:"_ctGo('exec','boss')"});
@@ -7333,6 +7325,186 @@ function _whCatTools(s){var r='viewer';try{r=_getBaseRole(window._CURRENT_ROLE||
       +cats.map(function(c){return '<option value="'+c+'"'+(c===s.cat?' selected':'')+'>'+(c===s.cat?'📂 ':'انقله لـ ')+c+'</option>';}).join('')+'</select>';}
   return h;}
 
+// ============ r18 (Dec 22): contractor vs materials, Drive uploads (sheets + drawings), inquiries chat ============
+function _drE(s){return _hubEsc(s);}
+function _drIsBoss(){return window._CURRENT_ROLE==='admin';} // Moaz himself (not the technical office's temporary full access)
+function _drKey(s){return _whKey(String(s==null?'':s).replace(/[—–]/g,' '));}
+
+// ---------- robust Excel helpers ----------
+function _bqNum(v){if(v===null||v===undefined||v==='')return 0;if(typeof v==='number')return isFinite(v)?v:0;var s=String(v).trim();if(!s||s.charAt(0)==='#')return 0;return _rcNum(s.replace(/^=/,''));}
+// project code from a cell / sheet name: exact name or code only (no partial matches: "31K" must not match "131K")
+function _bqMatchCode(txt){var t=String(txt==null?'':txt).trim();if(!t)return null;
+  var norm=function(x){return String(x||'').replace(/[٠-٩]/g,function(c){return String(c.charCodeAt(0)-1632);}).replace(/\s+/g,'').replace(/^(قطعة|قطعه|ق)/,'').toLowerCase();};
+  var nt=norm(t);var hit=PROJECTS.find(function(p){return norm(p.name)===nt||String(p.code).toLowerCase()===nt;});if(hit)return hit.code;
+  var m=t.replace(/[٠-٩]/g,function(c){return String(c.charCodeAt(0)-1632);}).match(/(\d{1,4})\s*([A-Za-z])\b/);
+  if(m){var k=(m[1]+m[2]).toLowerCase();hit=PROJECTS.find(function(p){return norm(p.name)===k;});if(hit)return hit.code;}
+  return null;}
+// columns of the "حصر كامل" sheet, read from its header rows (fallback = the fixed template columns)
+function _bqStudyCols(rows,hIdx){var C={unit:2,qty:3,steel:[{d:'8مم',i:4},{d:'10مم',i:5},{d:'12مم',i:6},{d:'16مم',i:7}],cUnit:13,cQty:14,fixed:true};
+  var H=[rows[hIdx]||[],rows[hIdx-1]||[],rows[hIdx-2]||[]];var st=[],cq=-1,cu=-1,ctrFrom=-1;
+  H.forEach(function(r){r.forEach(function(c,i){var s=String(c==null?'':c).replace(/[٠-٩]/g,function(x){return String(x.charCodeAt(0)-1632);});
+    if(/مصنعيات|مقاول/.test(s)&&(ctrFrom<0||i<ctrFrom))ctrFrom=i;});});
+  H.forEach(function(r){r.forEach(function(c,i){var s=String(c==null?'':c).replace(/[٠-٩]/g,function(x){return String(x.charCodeAt(0)-1632);}).trim();
+    var m=s.match(/^(?:حديد\s*)?(?:قطر\s*)?[ΦφØø⌀]?\s*(8|10|12|14|16|18|20|22|25|28|32)\s*(?:مم|mm)?$/i)||s.match(/حديد\s*[ΦφØø⌀]?\s*(8|10|12|14|16|18|20|22|25|28|32)\b/);
+    if(m&&i>3&&(ctrFrom<0||i<ctrFrom)&&!st.some(function(x){return x.i===i;}))st.push({d:m[1]+'مم',i:i});
+    if(/كمي[هة]\s*المقاول/.test(s))cq=i;
+    if(ctrFrom>=0&&i>=ctrFrom&&/^الوحد[هة]$/.test(s)&&cu<0)cu=i;});});
+  if(st.length){st.sort(function(a,b){return a.i-b.i;});C.steel=st;C.fixed=false;}
+  if(cq<0&&ctrFrom>=0){H.forEach(function(r){r.forEach(function(c,i){if(cq<0&&i>=ctrFrom&&/الكمي/.test(String(c||'')))cq=i;});});}
+  if(cq>=0){C.cQty=cq;C.cUnit=cu>=0?cu:cq-1;C.fixed=false;}
+  return C;}
+
+// ---------- contractor items: no deviation, only a warning to Moaz when paid certificates go above the quantity ----------
+function _drStdType(d){return d.type||((d.stdQtyWork>0&&!(d.stdQty>0))?'contractor':'supply');}
+function _drCtrItems(proj){return (_STD_BOQ_DATA||[]).filter(function(d){return _drStdType(d)==='contractor'&&(!proj||d.project===proj);});}
+function _drIsCtrBoq(d){var sup=(_STD_BOQ_DATA||[]).some(function(s){return s.project===d.project&&s.item===d.item&&_drStdType(s)==='supply';});if(sup)return false;
+  return (_STD_BOQ_DATA||[]).some(function(s){return s.project===d.project&&s.item===d.item&&_drStdType(s)==='contractor';});}
+// what was paid in certificates for one contractor item: quantities (certificates entered with quantities) + amounts (PDF certificates)
+function _drCtrPaid(std){var k=_drKey(std.item);var q=0,amt=0,n=0;
+  (_INVOICES_DATA||[]).forEach(function(d){if(d.project!==std.project||d.status==='مرفوض')return;if(d.item!==std.item&&_drKey(d.item)!==k)return;n++;
+    var t=(d.total!=null?+d.total:((d.unitPrice||0)*(d.execQty||0)*((d.execPct||0)/100)))||0;amt+=t;if(d.unit!=='مستخلص')q+=(+d.execQty||0)*((d.execPct==null?100:+d.execPct)/100);});
+  var std_q=+std.stdQtyWork||0;var std_v=std_q*(+std.unitPrice||0);
+  var overQ=std_q>0&&q>std_q+1e-6,overV=std_v>0&&amt>std_v+0.5;
+  return {q:q,amt:amt,n:n,stdQ:std_q,stdV:std_v,over:overQ||overV,overQ:overQ,overV:overV};}
+function _drCtrOver(){var out=[];_drCtrItems('').forEach(function(s){var p=_drCtrPaid(s);if(p.over)out.push({s:s,p:p});});return out;}
+function _drCtrTable(items,warn){if(!items.length)return '<div style="color:var(--muted);font-size:.8rem;padding:6px 0">مفيش بنود مقاول في الحصر.</div>';
+  var rows=items.map(function(s,i){var p=_drCtrPaid(s);var flag=warn&&p.over;
+    return '<tr style="'+(i%2?'background:rgba(255,255,255,.02);':'')+(flag?'background:rgba(239,68,68,.10);':'')+'">'
+      +'<td style="padding:5px 8px;text-align:center;color:var(--muted);font-size:.7rem">'+(i+1)+'</td>'
+      +'<td style="padding:5px 8px"><b style="color:var(--accent2);font-size:.74rem">'+_drE(_projName(s.project)||s.project)+'</b></td>'
+      +'<td style="padding:5px 8px;font-weight:600;font-size:.78rem">'+_drE(s.item)+'</td>'
+      +'<td style="padding:5px 8px;text-align:center;font-weight:700;color:var(--orange)">'+(p.stdQ).toLocaleString()+' <span style="font-size:.65rem;color:var(--muted)">'+_drE(s.unit||'')+'</span></td>'
+      +'<td style="padding:5px 8px;text-align:center">'+(p.q?p.q.toLocaleString():'—')+'</td>'
+      +'<td style="padding:5px 8px;text-align:center;font-size:.74rem;color:var(--muted)">'+(p.amt?_mxFmt(p.amt)+' جم':'—')+'</td>'
+      +(warn?'<td style="padding:5px 8px;text-align:center;font-size:.72rem;font-weight:700;color:'+(flag?'var(--red)':'var(--muted)')+'">'+(flag?'⚠ المصروف أكبر من '+(p.overQ?'الكمية':'قيمة الحصر'):'')+'</td>':'')
+      +'</tr>';}).join('');
+  return '<div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr style="color:var(--muted);font-size:.67rem"><th>#</th><th>القطعة</th><th>البند</th><th style="color:var(--orange)">كمية المقاول (الحصر)</th><th>اتصرف في المستخلصات (كمية)</th><th>اتصرف (قيمة)</th>'+(warn?'<th>تنبيه ليك</th>':'')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';}
+function _drBalCtrHtml(proj){var items=_drCtrItems(proj);if(!items.length)return '';var warn=_drIsBoss();var nOver=warn?items.filter(function(s){return _drCtrPaid(s).over;}).length:0;
+  return '<div style="border:1px solid rgba(249,115,22,.3);border-radius:10px;overflow:hidden;margin:14px 0 10px">'
+    +'<div onclick="var b=document.getElementById(\'drBalCtr\');b.style.display=b.style.display===\'none\'?\'\':\'none\'" style="background:rgba(249,115,22,.08);padding:10px 14px;cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap">'
+    +'<span style="font-weight:700;color:#f97316;font-size:.88rem">🔧 المقاول — متابعة الكمية بس (من غير انحراف)</span><span style="font-size:.7rem;color:var(--muted);background:rgba(255,255,255,.07);border-radius:8px;padding:2px 8px">'+items.length+' بند</span>'
+    +(nOver?'<span style="font-size:.74rem;font-weight:700;color:var(--red)">⚠ '+nOver+' بند المصروف فيه أكبر من الحصر</span>':'')+'<span style="margin-right:auto;color:var(--muted);font-size:.8rem">▼</span></div>'
+    +'<div id="drBalCtr" style="display:none;padding:8px 10px"><div style="font-size:.72rem;color:var(--muted);margin-bottom:6px">كمية المقاول بتتسجل زي ما هي من الحصر. المستخلصات اللي ليها كمية بتتجمع هنا، ومستخلصات الـ PDF بتظهر بقيمتها بس.</div>'+_drCtrTable(items,warn)+'</div></div>';}
+
+// ---------- follow-up report upload (was hidden with the old manual form) ----------
+function _drFupUploadHtml(){return '<div class="form-section" style="margin-bottom:14px"><h3>📋 رفع تقرير المتابعة (الخامات)</h3>'
+  +'<div id="boqNotice" style="display:none;border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:.82rem"></div>'
+  +'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">'
+  +'<select id="fupKindSel" style="font-size:.78rem;background:var(--card);border:1px solid rgba(34,197,94,.45);color:#e2e8f0;border-radius:8px;padding:5px 10px;direction:rtl"><option value="structure">🏗 حصر هيكل (خرسانة + حديد)</option><option value="masonry">🧱 حصر مباني</option><option value="plaster">🪟 حصر بياض</option></select>'
+  +'<select id="fupProjSel" style="font-size:.78rem;background:var(--card);border:1px solid rgba(99,102,241,.35);color:#e2e8f0;border-radius:8px;padding:5px 10px;direction:rtl;max-width:190px"><option value="">— القطعة (لو اسم الشيت مش كودها) —</option>'+PROJECTS.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),undefined,{numeric:true});}).map(function(p){return '<option value="'+_drE(p.code)+'">'+_drE(p.name)+'</option>';}).join('')+'</select>'
+  +'<label style="font-size:.8rem;color:var(--accent2);cursor:pointer;display:inline-flex;align-items:center;gap:6px;background:rgba(99,102,241,.1);border:1px solid rgba(99,102,241,.35);border-radius:8px;padding:6px 14px">📥 اختار الشيت <input type="file" id="boqFollowUpFile" accept=".xlsx,.xls" style="display:none" onchange="uploadFollowUpExcel()"></label>'
+  +'<span style="font-size:.68rem;color:var(--muted)">هيكل: اسم الشيت = كود القطعة، و Standard / Actual في عمود F. مباني وبياض: الخامات في أعمدة من F، و Standard / Actual في عمود E.</span></div></div>';}
+
+// ---------- preview of what an uploaded takeoff sheet was read as, before saving ----------
+function _sbShowPreview(){var el=document.getElementById('stdBoqPreview');if(!el)return;var R=_pendingBoqRows||[];if(!R.length){el.innerHTML='';return;}
+  var gt=(document.getElementById('stdBoqUploadType')||{}).value||'supply';var typ=function(r){return r.type||gt;};
+  var sup=R.filter(function(r){return typ(r)!=='contractor';}),con=R.filter(function(r){return typ(r)==='contractor';});
+  var tb=function(L,clr){return '<div style="overflow-x:auto;max-height:280px;overflow-y:auto"><table class="project-table" style="width:100%;font-size:.75rem"><thead><tr style="color:var(--muted);font-size:.66rem"><th>#</th><th>القطعة</th><th>البند</th><th>الكمية</th><th>الوحدة</th></tr></thead><tbody>'
+    +L.map(function(r,i){return '<tr><td style="text-align:center;color:var(--muted)">'+(i+1)+'</td><td>'+_drE(_projName(r.code)||r.code)+'</td><td>'+_drE(r.item)+'</td><td style="text-align:center;font-weight:700;color:'+clr+'">'+(+r.stdQty||0).toLocaleString()+'</td><td style="text-align:center">'+_drE(r.unit||'')+'</td></tr>';}).join('')+'</tbody></table></div>';};
+  var codes={};R.forEach(function(r){codes[r.code]=1;});
+  el.innerHTML='<div style="border:1px solid rgba(99,102,241,.35);border-radius:10px;padding:10px 12px;margin:10px 0">'
+    +'<div style="font-weight:700;color:var(--accent2);margin-bottom:6px">👀 ده اللي اتقرا من الشيت — راجعه قبل ما تدوس حفظ</div>'
+    +'<div style="font-size:.74rem;color:var(--muted);margin-bottom:8px">القطع: '+Object.keys(codes).map(function(c){return '<b>'+_drE(_projName(c)||c)+'</b>';}).join('، ')+(window._SB_COLS_NOTE?' · '+_drE(window._SB_COLS_NOTE):'')+'</div>'
+    +'<div style="display:flex;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:280px"><div style="font-weight:700;color:var(--green);font-size:.8rem;margin-bottom:4px">📦 خامات ('+sup.length+')</div>'+(sup.length?tb(sup,'var(--green)'):'<div style="color:var(--muted);font-size:.76rem">مفيش</div>')+'</div>'
+    +'<div style="flex:1;min-width:280px"><div style="font-weight:700;color:#f97316;font-size:.8rem;margin-bottom:4px">🔧 مقاول ('+con.length+')</div>'+(con.length?tb(con,'var(--orange)'):'<div style="color:var(--muted);font-size:.76rem">مفيش</div>')+'</div></div></div>';}
+
+// ---------- Google Drive (Moaz's Apps Script, version 3) ----------
+var _DRV={url:'',v:null,init:false,busy:0};
+function _drvInit(){if(_DRV.init)return;_DRV.init=true;_DB.ref('exec/cfg/photo_url').on('value',function(s){var u=String(s.val()||'');_DRV.url=/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)?u:'';_DRV.v=null;_drvRefresh();},function(e){_fbErr('exec_cfg',e);});}
+function _drvRefresh(){['drw','drw_exec'].forEach(function(t){var el=document.getElementById('tab-'+t);if(el&&!el.classList.contains('hidden'))renderDrw(t);});}
+function _drvPost(body){return fetch(_DRV.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}).then(function(r){return r.json();});}
+function _drvVersion(){if(!_DRV.url)return Promise.resolve(0);if(_DRV.v!=null)return Promise.resolve(_DRV.v);
+  return _drvPost({op:'ping'}).then(function(j){_DRV.v=(j&&j.ok&&+j.v)||0;return _DRV.v;}).catch(function(){return 0;});}
+function _drvB64(buf){var b=new Uint8Array(buf),s='',k=0x8000;for(var i=0;i<b.length;i+=k)s+=String.fromCharCode.apply(null,b.subarray(i,i+k));return btoa(s);}
+var _DRV_CHUNK=8*1024*1024; // multiple of 256 KB, as Drive needs
+// sends one file to Drive in parts. opts:{kind:'sheet'|'drawing'|'shop',section,plot,log:{path,rec}}, prog(sentBytes,total)
+function _drvSend(file,opts,prog){if(!_DRV.url)return Promise.reject(new Error('nourl'));
+  var u=null;try{u=firebase.auth().currentUser;}catch(e){}if(!u)return Promise.reject(new Error('login'));
+  return _drvVersion().then(function(v){if(v<3)throw new Error('oldscript');return u.getIdToken();}).then(function(tok){
+    return _drvPost({op:'start',token:tok,kind:opts.kind,name:file.name,size:file.size,mime:file.type||'application/octet-stream',section:opts.section||'',plot:opts.plot||''}).then(function(j){
+      if(!j||!j.ok)throw new Error(j&&j.err||'fail');var up=j.up,pos=0;
+      var next=function(){var end=Math.min(pos+_DRV_CHUNK,file.size);var last=end>=file.size;
+        return file.slice(pos,end).arrayBuffer().then(function(buf){var body={op:'chunk',token:tok,up:up,start:pos,data:_drvB64(buf)};if(last&&opts.log)body.log=opts.log;return _drvPost(body);})
+          .then(function(r){if(!r||!r.ok)throw new Error(r&&r.err||'fail');pos=end;if(prog)prog(pos,file.size);if(r.done||last)return r;return next();});};
+      return next();});});}
+function _drvErrTxt(e){var t=String(e&&e.message||'');return t==='nourl'?'لينك الدرايف لسه متحطش':t==='oldscript'?'كود الدرايف محتاج يتحدّث للنسخة الجديدة الأول':t==='login'?'سجّل دخول تاني':t==='auth'?'حسابك مش معتمد':t==='ext'?'نوع الملف مش مقبول':t==='size'?'الملف أكبر من المسموح':t==='expired'?'الرفع اتأخر، جرّب تاني':'الرفع موقف، جرّب تاني';}
+
+// every Excel sheet uploaded anywhere on the dashboard also goes to Drive → "شيتات اكسيل/<التابة>/<الشهر>"
+var _DRV_SHEET_SEEN=typeof WeakSet!=='undefined'?new WeakSet():null;
+function _drvSheetHook(ev){var inp=ev.target;if(!inp||inp.tagName!=='INPUT'||inp.type!=='file'||!inp.files||!inp.files.length)return;if(inp.dataset&&inp.dataset.drv==='no')return;
+  var files=Array.prototype.slice.call(inp.files).filter(function(f){return /\.(xlsx|xlsm|xls|csv)$/i.test(f.name)&&(!_DRV_SHEET_SEEN||!_DRV_SHEET_SEEN.has(f));});if(!files.length)return;
+  _drvInit();var tabEl=document.querySelector('.tab.active');var section=tabEl?String(tabEl.textContent||'').replace(/[^\u0600-\u06FF\w ]/g,'').trim():'عام';
+  files.forEach(function(f){if(_DRV_SHEET_SEEN)_DRV_SHEET_SEEN.add(f);
+    var id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    setTimeout(function(){_drvSend(f,{kind:'sheet',section:section,log:{path:'drive_sheets/'+id,rec:{name:String(f.name).slice(0,120),section:section,size:f.size}}}).then(function(){_drvToast('☁ الشيت "'+f.name+'" اتحفظ على الدرايف في شيتات اكسيل',true);})
+      .catch(function(e){var _m=String(e&&e.message);if(_m==='nourl'||(_m==='oldscript'&&!_drIsBoss()))return;_drvToast('⚠ الشيت "'+f.name+'" متحفظش على الدرايف: '+_drvErrTxt(e),false);});},50);});}
+function _drvToast(t,ok){var d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;bottom:18px;left:18px;z-index:99999;max-width:420px;padding:10px 14px;border-radius:10px;font-family:Cairo,sans-serif;font-size:.8rem;box-shadow:0 6px 20px rgba(0,0,0,.4);background:'+(ok?'#14532d':'#7f1d1d')+';color:#fff';document.body.appendChild(d);setTimeout(function(){d.remove();},6000);}
+try{document.addEventListener('change',_drvSheetHook,true);}catch(e){}
+
+// ---------- 📐 الرسومات / 🛠 رسومات تنفيذ: files go to Drive only; the dashboard keeps "this plot has drawings" ----------
+var _DRW={drw:{},drw_exec:{}},_DRW_INIT=false;
+var _DRW_CFG={drw:{label:'📐 الرسومات',kind:'drawing',folder:'الرسومات',node:'drawings/arch'},drw_exec:{label:'🛠 رسومات تنفيذ',kind:'shop',folder:'رسومات تنفيذية',node:'drawings/shop'}};
+function _drwInit(){if(_DRW_INIT)return;_DRW_INIT=true;_drvInit();Object.keys(_DRW_CFG).forEach(function(t){_DB.ref(_DRW_CFG[t].node).on('value',function(s){_DRW[t]=s.val()||{};_drvRefresh();},function(e){_fbErr('drawings',e);});});}
+function _drwCanUp(){var r=_getBaseRole(window._CURRENT_ROLE||'viewer');return r==='admin'||r==='editor'||r==='engineer'||r==='supervisor';}
+function renderDrw(t){var el=document.getElementById('tab-'+t);if(!el)return;_drwInit();var C=_DRW_CFG[t];var D=_DRW[t]||{};
+  var plots=Object.keys(D).map(function(c){var L=D[c]||{};var ks=Object.keys(L);var last='';ks.forEach(function(k){var a=String((L[k]||{}).at||'');if(a>last)last=a;});return {c:c,n:ks.length,last:last};}).filter(function(x){return x.n;}).sort(function(a,b){return String(_projName(a.c)).localeCompare(String(_projName(b.c)),undefined,{numeric:true});});
+  var opts='<option value="">— اختار القطعة —</option>'+PROJECTS.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),undefined,{numeric:true});}).map(function(p){return '<option value="'+_drE(p.code)+'">'+_drE(p.name)+'</option>';}).join('');
+  var boss=_drIsBoss();var st=!_DRV.url?'<span style="color:var(--red)">لينك الدرايف لسه متحطش (بيتحط من 🦺 مهندسين التنفيذ ← 📸 صور الموقع).</span>':'<span id="drwVer_'+t+'" style="color:var(--muted)">بيتأكد من كود الدرايف…</span>';
+  el.innerHTML='<div class="section-title">'+C.label+' <span style="font-size:.72rem;font-weight:400;color:var(--muted)">الملفات بتتحفظ على الدرايف في فولدر "'+C.folder+'" بس، والداشبورد بيكتب إن رسومات القطعة موجودة</span></div>'
+    +(_drwCanUp()?'<div class="form-section" style="margin-bottom:14px"><h3>📤 رفع رسومات</h3><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">'
+      +'<select id="drwPlot_'+t+'" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 10px;font-family:Cairo,sans-serif;font-size:.8rem;min-width:180px">'+opts+'</select>'
+      +'<label class="q-chip on" style="cursor:pointer;padding:8px 14px">📎 اختار الملفات<input type="file" id="drwFiles_'+t+'" data-drv="no" multiple accept=".dwg,.dxf,.rvt,.rfa,.rte,.pdf,.zip,.rar,.7z" style="display:none" onchange="_drwUpload(\''+t+'\')"></label>'
+      +'<span style="font-size:.7rem;color:var(--muted)">كاد (dwg/dxf)، ريفيت (rvt/rfa)، PDF، أو ملف مضغوط (zip/rar/7z)</span></div>'
+      +'<div id="drwMsg_'+t+'" style="font-size:.84rem;font-weight:700;margin-top:8px;min-height:1em;color:'+((_DRW_MSG[t]||{}).c||'var(--muted)')+'">'+_drE((_DRW_MSG[t]||{}).x||'')+'</div><div style="font-size:.72rem;margin-top:4px">'+st+'</div></div>':'')
+    +'<div class="section-title" style="margin-top:8px">✅ القطع اللي رسوماتها موجودة ('+plots.length+')</div>'
+    +(plots.length?'<div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.82rem"><thead><tr style="color:var(--muted);font-size:.7rem"><th>#</th><th>القطعة</th><th>عدد الملفات</th><th>آخر رفع</th></tr></thead><tbody>'
+      +plots.map(function(x,i){return '<tr><td style="text-align:center;color:var(--muted)">'+(i+1)+'</td><td><b>'+_drE(_projName(x.c)||x.c)+'</b> <span style="color:var(--green)">✓ رسوماتها موجودة</span></td><td style="text-align:center">'+x.n+'</td><td style="font-size:.74rem;color:var(--muted)">'+(x.last?_drE(new Date(x.last).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'})):'—')+'</td></tr>';}).join('')
+      +'</tbody></table></div>':'<div style="color:var(--muted);font-size:.82rem;padding:10px 0">لسه مفيش قطع اترفعلها رسومات هنا.</div>');
+  if(_DRV.url)_drvVersion().then(function(v){var s=document.getElementById('drwVer_'+t);if(!s)return;if(v>=3){s.textContent='✓ الرفع على الدرايف شغال';s.style.color='var(--green)';}else{s.textContent=boss?'⚠ كود الدرايف على حسابك لسه النسخة القديمة، حدّثه عشان الرفع يشتغل':'⚠ الرفع لسه مش متفعّل. كلّم م. معاذ.';s.style.color='var(--yellow)';}});}
+var _DRW_BUSY=false,_DRW_MSG={};
+function _drwUpload(t){var C=_DRW_CFG[t];var inp=document.getElementById('drwFiles_'+t);var say=function(x,c){_DRW_MSG[t]={x:x,c:c||'var(--muted)'};var m=document.getElementById('drwMsg_'+t);if(m){m.textContent=x;m.style.color=c||'var(--muted)';}};
+  var code=(document.getElementById('drwPlot_'+t)||{}).value||'';var files=inp&&inp.files?Array.prototype.slice.call(inp.files):[];if(!files.length)return;
+  var reset=function(){if(inp)inp.value='';};
+  if(!code){say('⚠ اختار القطعة الأول','var(--red)');reset();return;}
+  if(_DRW_BUSY){say('⏳ استنى الرفع اللي شغال يخلص','var(--yellow)');reset();return;}
+  var bad=files.filter(function(f){return !/\.(dwg|dxf|rvt|rfa|rte|pdf|zip|rar|7z)$/i.test(f.name);});if(bad.length){say('⚠ الملف "'+bad[0].name+'" مش كاد ولا ريفيت ولا PDF ولا مضغوط','var(--red)');reset();return;}
+  _DRW_BUSY=true;var done=0;var plot=_projName(code)||code;var bid='d'+Date.now().toString(36);
+  var chain=Promise.resolve();files.forEach(function(f,i){chain=chain.then(function(){
+    var ext=(String(f.name).match(/\.([a-z0-9]+)$/i)||[])[1]||'';var id=bid+'_'+i;
+    return _drvSend(f,{kind:C.kind,plot:plot,log:{path:C.node+'/'+code+'/'+id,rec:{ext:String(ext).toLowerCase(),size:f.size}}},function(a,b){say('⏳ بيترفع '+(i+1)+' من '+files.length+' — '+Math.round(a/b*100)+'%');})
+      .then(function(r){done++;if(!r||!r.logged){var rec={ext:String(ext).toLowerCase(),size:f.size,by:_tkMe(),at:new Date().toISOString()};(_DRW[t][code]=_DRW[t][code]||{})[id]=rec;return _DB.ref(C.node+'/'+code+'/'+id).set(rec).catch(function(){});}});});});
+  chain.then(function(){say(done>1?'✅ اترفع '+done+' ملفات على الدرايف، ورسومات '+plot+' متسجلة':'✅ الملف اترفع على الدرايف، ورسومات '+plot+' متسجلة','var(--green)');try{addChangelog(C.label+' — '+plot+' ('+done+' ملف)');}catch(e){}})
+    .catch(function(e){say((done?'اترفع '+done+' من '+files.length+'، والباقي: ':'')+'⚠ '+_drvErrTxt(e),'var(--red)');})
+    .then(function(){_DRW_BUSY=false;reset();renderDrw(t);});}
+
+// ---------- 💬 استفسارات: chat between site engineers and the technical office; Moaz sees it all ----------
+var _INQ={},_INQ_INIT=false,_INQ_PLOT='';
+function _inqInit(){if(_INQ_INIT)return;_INQ_INIT=true;_DB.ref('inquiries').limitToLast(400).on('value',function(s){_INQ=s.val()||{};var el=document.getElementById('tab-inq');if(el&&!el.classList.contains('hidden'))renderInq(true);},function(e){_fbErr('inquiries',e);});}
+function _inqSide(role){var r=_getBaseRole(role||'viewer');var raw=role||'';return raw==='supervisor'?'site':raw==='admin'?'boss':'to';}
+function renderInq(keep){var el=document.getElementById('tab-inq');if(!el)return;_inqInit();
+  var box=document.getElementById('inqText');var draft=box?box.value:'';var plotSel=document.getElementById('inqPlot');var plot=plotSel?plotSel.value:_INQ_PLOT;
+  var me=_tkMe();var L=Object.keys(_INQ).map(function(k){return Object.assign({_k:k},_INQ[k]||{});}).sort(function(a,b){return String(a.at).localeCompare(String(b.at));});
+  var F=_INQ_PLOT?L.filter(function(x){return x.code===_INQ_PLOT;}):L;
+  var lab={site:'🦺 الموقع',to:'👥 المكتب الفني',boss:'⭐ م. معاذ'};var col={site:'#f97316',to:'#38bdf8',boss:'#a78bfa'};
+  var msgs=F.map(function(x){var mine=x.by===me;var sd=x.side||'to';
+    return '<div style="display:flex;justify-content:'+(mine?'flex-start':'flex-end')+';margin:6px 0"><div style="max-width:78%;background:'+(mine?'rgba(99,102,241,.18)':'var(--card)')+';border:1px solid var(--border);border-radius:12px;padding:8px 12px">'
+      +'<div style="font-size:.7rem;margin-bottom:3px"><b style="color:'+(col[sd]||'var(--accent2)')+'">'+_drE(x.name||x.by)+'</b> <span style="color:var(--muted)">'+(lab[sd]||'')+(x.code?' · '+_drE(_projName(x.code)||x.code):'')+'</span></div>'
+      +'<div style="white-space:pre-wrap;font-size:.86rem;line-height:1.6">'+_drE(x.text)+'</div>'
+      +'<div style="font-size:.64rem;color:var(--muted);margin-top:3px">'+_drE(x.at?new Date(x.at).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'}):'')+'</div></div></div>';}).join('');
+  var opts='<option value="">كل القطع</option>'+PROJECTS.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),undefined,{numeric:true});}).map(function(p){return '<option value="'+_drE(p.code)+'"'+(p.code===_INQ_PLOT?' selected':'')+'>'+_drE(p.name)+'</option>';}).join('');
+  el.innerHTML='<div class="section-title">💬 استفسارات <span style="font-size:.72rem;font-weight:400;color:var(--muted)">بين مهندسين الموقع والمكتب الفني</span></div>'
+    +'<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><span style="font-size:.78rem;color:var(--muted)">القطعة:</span><select id="inqPlot" onchange="_INQ_PLOT=this.value;renderInq()" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-family:Cairo,sans-serif;font-size:.8rem">'+opts+'</select><span style="font-size:.7rem;color:var(--muted)">اختار قطعة عشان تشوف استفساراتها بس، أو تربط سؤالك بيها</span></div>'
+    +'<div id="inqList" class="chart-card" style="height:min(60vh,520px);overflow-y:auto;padding:8px 12px">'+(msgs||'<div style="color:var(--muted);font-size:.82rem;padding:10px">لسه مفيش استفسارات'+(_INQ_PLOT?' على القطعة دي':'')+'.</div>')+'</div>'
+    +'<div style="display:flex;gap:8px;margin-top:8px;align-items:flex-end"><textarea id="inqText" rows="2" placeholder="اكتب استفسارك أو ردّك…" onkeydown="if(event.key===\'Enter\'&&(event.ctrlKey||event.metaKey)){event.preventDefault();_inqSend();}" style="flex:1;background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:8px 10px;font-family:Cairo,sans-serif;font-size:.86rem;resize:vertical"></textarea><button class="form-btn form-btn-green" onclick="_inqSend()">إرسال</button></div>'
+    +'<div id="inqMsg" style="font-size:.75rem;margin-top:4px;min-height:1em"></div>';
+  var nb=document.getElementById('inqText');if(nb&&draft){nb.value=draft;}if(keep&&nb&&document.activeElement!==nb&&draft)nb.focus();
+  var li=document.getElementById('inqList');if(li)li.scrollTop=li.scrollHeight;}
+function _inqSend(){var b=document.getElementById('inqText');var t=String(b&&b.value||'').trim();if(!t)return;if(t.length>2000)t=t.slice(0,2000);
+  var s=_tkSess();var role=window._CURRENT_ROLE||'';var rec={by:_tkMe(),name:s.fullname||s.name||_tkName(_tkMe())||_tkMe(),side:_inqSide(role),text:t,at:new Date().toISOString()};if(_INQ_PLOT)rec.code=_INQ_PLOT;
+  var id='q'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);b.value='';_INQ[id]=rec;
+  _DB.ref('inquiries/'+id).set(rec).then(function(){_fbOk();}).catch(function(e){_fbErr('inquiries',e);var m=document.getElementById('inqMsg');if(m){m.textContent='⚠ الرسالة متبعتتش، جرّب تاني';m.style.color='var(--red)';}});renderInq();}
+// ============ / r18 ============
+
 function renderInvoices(){
   _initInvoicesListener();
   const role=window._CURRENT_ROLE||'viewer';const _bri=_getBaseRole(role);
@@ -7598,12 +7770,12 @@ function uploadBoqExcel(){
 }
 
 function renderBalances(){
-  _initBoqListener();_initFupBoqListener();_initFupDevExtraListener();
+  _initBoqListener();_initFupBoqListener();_initFupDevExtraListener();try{_initStdBoqListener();_initInvoicesListener();}catch(e){}
   const role=window._CURRENT_ROLE||'viewer';const _brb=_getBaseRole(role);
   const canEdit=(_brb==='admin'||_brb==='editor'||_brb==='engineer'||_brb==='supervisor'||_brb==='foreman'||_brb==='storekeeper');
   const canDel=(_brb==='admin'||_brb==='editor');
   const filterProj=(document.getElementById('boqFilterProj')||{}).value||'';
-  const filtered=_BOQ_DATA.filter(d=>(!filterProj||d.project===filterProj));
+  const filtered=_BOQ_DATA.filter(d=>(!filterProj||d.project===filterProj)&&!_drIsCtrBoq(d)); // r18: materials only; contractor items are tracked apart
 
   const _actSet=new Set(ACTIVE_CODES);
   const _nm=c=>(ACTIVE_NAMES[c]||(PROJECTS.find(p=>p.code===c)||{}).name||'');
@@ -7707,7 +7879,8 @@ function renderBalances(){
       (overBudget>0?'<div class="kpi" style="border-right-color:var(--red)"><div class="kpi-val" style="color:var(--red)">'+overBudget+'</div><div class="kpi-lbl">⚠ تجاوز الحصر</div></div>':'')+
     '</div>'+
 
-    '<div class="chart-card" style="margin-bottom:12px;font-size:.8rem;color:var(--muted)">التوريد والرصيد المتبقي بيدخلهم مهندسين التنفيذ من 🦺 مهندسين التنفيذ ← 📦 الرصيد، والحصر من 📏 الحصر المعياري.</div>'+
+    '<div class="chart-card" style="margin-bottom:12px;font-size:.8rem;color:var(--muted)">📦 <b style="color:var(--green)">الخامات</b> بس هي اللي ليها هالك وانحراف: التوريد والرصيد المتبقي بيدخلهم مهندسين التنفيذ من 🦺 مهندسين التنفيذ ← 📦 الرصيد، والحصر من 📏 الحصر المعياري. 🔧 <b style="color:#f97316">المقاول</b> بيتتابع بكميته زي ما هي من غير انحراف.</div>'+
+    (canEdit?_drFupUploadHtml():'')+
     (false&&canEdit?
     '<div class="form-section" style="margin-bottom:16px">'+
       '<h3>➕ إضافة / تحديث بند</h3>'+
@@ -7736,8 +7909,9 @@ function renderBalances(){
       '</div>'+
     '</div>':'')+
 
+    _drBalCtrHtml(filterProj)+
     '<div class="section-title" style="margin-top:12px;flex-wrap:wrap;gap:8px">'+
-      '<span>📋 جدول الأرصدة والانحرافات</span>'+
+      '<span>📋 جدول أرصدة وانحرافات الخامات</span>'+
       '<span style="display:inline-flex;gap:8px;margin-right:10px">'+
         '<select id="boqFilterProj" onchange="renderBalances()" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-family:Cairo,sans-serif;font-size:.78rem;outline:none"><option value="">كل المشاريع</option>'+projOpts+'</select>'+
       '</span>'+
@@ -7778,7 +7952,7 @@ function _initFupBoqListener(){
 // قراءة شيت حصر المباني/البياض: مواد في أعمدة (F فما فوق) وصفوف Standard / Actual
 function _parseMaterialSheet(ws){
   var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null});
-  var num=function(v){if(v===null||v===undefined||v==='')return 0;var x=parseFloat(String(v).replace(/[,،]/g,''));return isNaN(x)?0:x;};
+  var num=function(v){return _bqNum(v);}; // r18
   var code='',pno='',zone='';
   for(var i=0;i<Math.min(rows.length,6);i++){
     (rows[i]||[]).forEach(function(c){
@@ -7833,9 +8007,9 @@ function uploadFollowUpExcel(){
       const wb=XLSX.read(e.target.result,{type:'array'});
       const pN=function(v){
         if(v===null||v===undefined||v==='')return 0;
-        var s=v.toString().trim().replace(/[,،]/g,'');
+        var s=v.toString().trim();
         if(s.charAt(0)==='=')return 0;
-        return parseFloat(s)||0;
+        return _bqNum(s); // r18: Arabic digits + thousands commas
       };
       const parseSheet=function(ws){
         const rawRows=XLSX.utils.sheet_to_json(ws,{header:1,defval:null});
@@ -8242,6 +8416,7 @@ function _initStdBoqListener(){
     try{localStorage.setItem(_STD_BOQ_KEY,JSON.stringify(_STD_BOQ_DATA));}catch(e){}
     const tab=document.getElementById('tab-stdboq');
     if(tab&&!tab.classList.contains('hidden'))renderStdBoq();
+    try{const _tb=document.getElementById('tab-balances');if(_tb&&!_tb.classList.contains('hidden'))renderBalances();}catch(e){} // r18
   },function(err){
     _fbErr('std_boq',err);
     try{_STD_BOQ_DATA=JSON.parse(localStorage.getItem(_STD_BOQ_KEY)||'[]');}catch(e){}
@@ -8644,6 +8819,7 @@ function uploadStdBoqExcel(){
         else if(s.includes('كميات أعمال')||s.includes('كميات الأعمال'))colIdx.qtyWork=i;
         else if(s.includes('سعر الوحدة'))colIdx.price=i;
         else if(s.includes('ملاحظات'))colIdx.notes=i;
+        else if(s.includes('النوع'))colIdx.type=i; // r18
       });
       // Fallback if no header detected (A=proj, B=item, C=unit, D=qty, E=work, F=price, G=notes)
       const iProj=colIdx.proj!==undefined?colIdx.proj:0;
@@ -8672,21 +8848,26 @@ function uploadStdBoqExcel(){
         if(!rawItem) return;
         if(!curProj) return;
 
-        // Parse qty (handle formula strings like '=30.42', numbers, empty)
-        let stdQty=0;
-        if(rawQty!==''&&rawQty!==null&&rawQty!==undefined){
-          stdQty=parseFloat(rawQty.toString().replace(/^=/,'').replace(/,/g,'.'))||0;
-        }
+        // Parse qty — r18: "1,200" is 1200 (was read as 1.2), Arabic digits, '=30.42'
+        let stdQty=_bqNum(rawQty);
+        const qtyWork=colIdx.qtyWork!==undefined?_bqNum(row[colIdx.qtyWork]):0;
+        const typeTxt=colIdx.type!==undefined?String(row[colIdx.type]||''):'';
+        let rowType=/مقاول|مصنعي/.test(typeTxt)?'contractor':/توريد|خام/.test(typeTxt)?'supply':'';
 
         // Lookup project code by name OR direct code match (normalize: strip spaces, lowercase)
         const normProj=curProj.replace(/\s+/g,'').toLowerCase();
-        const code=nameToCode[normProj];
+        const code=nameToCode[normProj]||_bqMatchCode(curProj);
         if(!code){
           if(!errors.find(e=>e.includes(curProj))) errors.push('مشروع "'+curProj+'" غير موجود في القائمة');
           return;
         }
 
-        parsed.push({code,projName:curProj,item:rawItem,unit:unit||'',stdQty,unitPrice:parseFloat(unitPrice)||0,notes:notes||''});
+        // r18: a row only in "كميات الأعمال" is a contractor item; a row with both becomes two items
+        if(!rowType&&qtyWork>0&&!(stdQty>0)){rowType='contractor';stdQty=qtyWork;}
+        else if(rowType==='contractor'&&!(stdQty>0))stdQty=qtyWork;
+        const _base={code,projName:curProj,item:rawItem,unit:unit||'',unitPrice:parseFloat(unitPrice)||0,notes:notes||''};
+        if(!rowType&&qtyWork>0&&stdQty>0){parsed.push(Object.assign({},_base,{stdQty:stdQty,type:'supply'}));parsed.push(Object.assign({},_base,{stdQty:qtyWork,type:'contractor'}));return;}
+        parsed.push(Object.assign({},_base,{stdQty:stdQty},rowType?{type:rowType}:{}));
       });
 
       if(!parsed.length){
@@ -8696,7 +8877,7 @@ function uploadStdBoqExcel(){
       }
 
       // Store for confirmation step
-      _pendingBoqRows=parsed;
+      _pendingBoqRows=parsed;try{_sbShowPreview();}catch(e){}
 
       // Update confirm button visibility
       const btn=document.getElementById('stdBoqConfirmBtn');
@@ -8730,7 +8911,7 @@ function parseStudyBoqExcel(){
         nameToCode[p.name.replace(/\s+/g,'').toLowerCase()]=p.code;
         nameToCode[p.code.toLowerCase()]=p.code;
       });
-      const matchCode=txt=>{
+      let matchCode=txt=>{
         const t=(txt||'').toString().trim().replace(/\s+/g,'').toLowerCase();
         if(!t||t.length<2)return null;
         if(nameToCode[t])return nameToCode[t];
@@ -8738,12 +8919,9 @@ function parseStudyBoqExcel(){
         return null;
       };
       // Safe number: treats '#DIV/0!' and other Excel errors as 0
-      const pN=v=>{
-        if(v===null||v===undefined||v==='')return 0;
-        const s=v.toString().trim();
-        if(s.charAt(0)==='#')return 0;
-        return parseFloat(s.replace(/[,،]/g,''))||0;
-      };
+      const pN=v=>_bqNum(v); // r18: Arabic digits, thousands commas, Excel errors
+      matchCode=txt=>_bqMatchCode(txt); // r18: exact code only ("31K" never matches "131K")
+      const _colNotes=[];
       const skipParts=['اسعار','sheet','جدول','معدلات','قطعه رقم','ملخص'];
       const boqSheets=wb.SheetNames.filter(nm=>{
         const nl=nm.replace(/\s/g,'').toLowerCase();
@@ -8772,6 +8950,8 @@ function parseStudyBoqExcel(){
           if(c1.includes('البند')&&c3.includes('الكمية')){headerRowIdx=r;break;}
         }
         if(headerRowIdx<0)return; // Sheet doesn't match this template format
+        const _C=_bqStudyCols(rawRows,headerRowIdx); // r18: steel diameters + contractor columns from the header
+        _colNotes.push(sheetName+': حديد '+_C.steel.map(x=>x.d).join('/')+(_C.fixed?' (أعمدة القالب)':''));
         // Short prefix from sheet name
         const prefix=sheetName.replace(/مقايسة/g,'').replace(/\s+/g,' ').trim().substring(0,10);
         // Iterate data rows after header
@@ -8783,17 +8963,17 @@ function parseStudyBoqExcel(){
           if(isNaN(mNum)||mNum<=0)continue; // Only rows where col0 is a positive number
           const itemRaw=(row[1]||'').toString().trim();
           if(!itemRaw||itemRaw.length<2)continue;
-          const fullItem=(prefix?prefix+'—':'')+itemRaw.substring(0,35);
+          const fullItem=(prefix?prefix+'—':'')+itemRaw.substring(0,80);
           // Supply concrete: cols 2=unit, 3=qty, 9=concUnitPrice
           const unit_s=(row[2]||'').toString().trim()||'م3';
           const qty_s=pN(row[3]);
           const concUP=pN(row[9]); // concrete unit price (formula-based, may be 0)
           // Supply steel: cols 4=dia8, 5=dia10, 6=dia12, 7=dia16 (tons), 11=steelUnitPrice
-          const steelDias=[{d:'8مم',v:pN(row[4])},{d:'10مم',v:pN(row[5])},{d:'12مم',v:pN(row[6])},{d:'16مم',v:pN(row[7])}];
+          const steelDias=_C.steel.map(x=>({d:x.d,v:pN(row[x.i])}));
           const steelUP=pN(row[11]); // steel price (formula-based, may be 0)
           // Contractor: cols 13=unit, 14=qty, 15=unitPrice
-          const unit_c=(row[13]||unit_s).toString().trim()||unit_s;
-          const qty_c=pN(row[14]);
+          const unit_c=(row[_C.cUnit]||unit_s).toString().trim()||unit_s;
+          const qty_c=pN(row[_C.cQty]);
           const contUP=pN(row[15]);
           // Push concrete supply item
           if(qty_s>0)parsed.push({code:sheetCode,item:fullItem,unit:unit_s,stdQty:qty_s,unitPrice:concUP,notes:'خرسانة — '+sheetName,type:'supply'});
@@ -8803,8 +8983,9 @@ function parseStudyBoqExcel(){
           if(qty_c>0)parsed.push({code:sheetCode,item:fullItem,unit:unit_c,stdQty:qty_c,unitPrice:contUP,notes:'مصنعيات — '+sheetName,type:'contractor'});
         }
       });
-      if(!parsed.length){_sn('⚠ لم يُقرأ أي بند من الحصر — تحقق من تنسيق الشيت','var(--red)');return;}
-      _pendingBoqRows=parsed;
+      window._SB_COLS_NOTE=_colNotes.join(' · ');
+      if(!parsed.length){_sn('⚠ لم يُقرأ أي بند من الحصر — تحقق من تنسيق الشيت (كود القطعة في الصف الأول، وصف عناوين فيه البند والكمية)','var(--red)');return;}
+      _pendingBoqRows=parsed;try{_sbShowPreview();}catch(e){}
       const concS=parsed.filter(r=>r.type==='supply'&&!r.item.includes('حديد')).length;
       const stlS=parsed.filter(r=>r.type==='supply'&&r.item.includes('حديد')).length;
       const cCount=parsed.filter(r=>r.type==='contractor').length;
@@ -8858,7 +9039,7 @@ function confirmStdBoqSave(){
   });
 
   _saveStdItems();_saveStdBoq();
-  _pendingBoqRows=null;
+  _pendingBoqRows=null;try{_sbShowPreview();}catch(e){}
   // Hide confirm button
   const btn=document.getElementById('stdBoqConfirmBtn');
   if(btn) btn.style.display='none';
@@ -8881,7 +9062,7 @@ function uploadStructuralBoqExcel(){
   function _sn(msg,col,persist){if(n){n.style.display='block';n.textContent=msg;n.style.color=col;n.style.background='rgba(0,0,0,.18)';if(!persist)setTimeout(()=>n.style.display='none',9000);}}
   if(!projCode){_sn('⚠ اختر المشروع أولاً قبل رفع الملف','var(--orange)');return;}
   _pendingBoqFile=file.name;
-  const pN=v=>{if(v===null||v===undefined||v==='')return 0;const s=v.toString().trim();if(s.charAt(0)==='#')return 0;return parseFloat(s.replace(/[,،]/g,''))||0;};
+  const pN=v=>_bqNum(v); // r18
   const reader=new FileReader();
   reader.onload=function(e){
     try{
@@ -8897,6 +9078,8 @@ function uploadStructuralBoqExcel(){
       }
       const projName=ACTIVE_NAMES[projCode]||projCode;
       const parsed=[];
+      const _C=headerRowIdx>=0?_bqStudyCols(rawRows,headerRowIdx):_bqStudyCols([],0); // r18
+      window._SB_COLS_NOTE='حديد '+_C.steel.map(x=>x.d).join('/')+(_C.fixed?' (أعمدة القالب)':'');
       const dataStart=headerRowIdx>=0?headerRowIdx+1:0;
       for(let i=dataStart;i<rawRows.length;i++){
         const row=rawRows[i]||[];
@@ -8913,20 +9096,20 @@ function uploadStructuralBoqExcel(){
           const concUP=pN(row[9]);
           if(qty_conc>0)parsed.push({code:projCode,item:itemRaw,unit:unit_s,stdQty:qty_conc,unitPrice:concUP,notes:'خرسانة — '+projName,type:'supply'});
           const steelUP=pN(row[11]);
-          [{d:'φ8',i:4},{d:'φ10',i:5},{d:'φ12',i:6},{d:'φ16',i:7}].forEach(function(sd){
+          _C.steel.map(function(x){return {d:'φ'+parseInt(x.d,10),i:x.i};}).forEach(function(sd){
             const v=pN(row[sd.i]);
             if(v>0)parsed.push({code:projCode,item:itemRaw+' — حديد '+sd.d,unit:'طن',stdQty:v,unitPrice:steelUP,notes:'حديد '+sd.d+' — '+projName,type:'supply'});
           });
         }
         // مقاول: col N(13)=unit, col O(14)=qty
         if(typeVal==='contractor'||typeVal==='both'){
-          const unit_c=(row[13]||row[2]||'').toString().trim();
-          const qty_c=pN(row[14]);
+          const unit_c=(row[_C.cUnit]||row[2]||'').toString().trim();
+          const qty_c=pN(row[_C.cQty]);
           if(qty_c>0)parsed.push({code:projCode,item:itemRaw,unit:unit_c,stdQty:qty_c,unitPrice:0,notes:'مصنعيات — '+projName,type:'contractor'});
         }
       }
       if(!parsed.length){_sn('⚠ لم يُقرأ أي بند — تحقق أن عمود A يحتوي أرقام في صفوف البنود الفعلية (البنود الفرعية يجب أن تكون فارغة في عمود A)','var(--red)');return;}
-      _pendingBoqRows=parsed;
+      _pendingBoqRows=parsed;try{_sbShowPreview();}catch(e){}
       const concS=parsed.filter(r=>r.type==='supply'&&!r.item.includes('حديد')).length;
       const stlS=parsed.filter(r=>r.type==='supply'&&r.item.includes('حديد')).length;
       const cCount=parsed.filter(r=>r.type==='contractor').length;
@@ -8957,7 +9140,7 @@ function exportStdBoqExcel(projCode){
 }
 
 function renderStdBoq(){
-  _initStdItemsListener();_initStdBoqListener();_initContractsListener();
+  _initStdItemsListener();_initStdBoqListener();_initContractsListener();try{_initInvoicesListener();}catch(e){}
   const role=window._CURRENT_ROLE||'viewer';const _brs=_getBaseRole(role);
   const canEdit=(_brs==='admin'||_brs==='editor'||_brs==='engineer'||_brs==='supervisor'||_brs==='foreman'||_brs==='storekeeper');
   const canDel=(_brs==='admin'||_brs==='editor');
@@ -8996,7 +9179,7 @@ function renderStdBoq(){
     const supItems=items.filter(d=>(d.type||'supply')==='supply');
     const conItems=items.filter(d=>(d.type||'supply')==='contractor');
     const pCost=items.reduce((s,d)=>{const t=d.type||'supply';const q=t==='contractor'?(d.stdQtyWork||0):(d.stdQty||0);return s+q*(d.unitPrice||0);},0);
-    let dRows='';
+    let dRows='',supRows='',conRows='';
     items.forEach((d,i)=>{
       const dType=d.type||(d.stdQtyWork>0&&d.stdQty===0?'contractor':'supply');
       const dQty=dType==='contractor'?(d.stdQtyWork||0):(d.stdQty||0);
@@ -9012,6 +9195,7 @@ function renderStdBoq(){
         '<td style="padding:5px 8px;font-size:.68rem;color:var(--muted)">'+(d.notes||'—')+'</td>'+
         (canDel?'<td class="sb-del" style="text-align:center;padding:4px 6px"><button onclick="deleteStdBoqEntry('+d.id+')" style="background:rgba(239,68,68,.2);color:var(--red);border:1px solid rgba(239,68,68,.3);border-radius:5px;padding:2px 7px;cursor:pointer;font-family:Cairo;font-size:.68rem">🗑</button></td>':'')+
       '</tr>';
+      var _lr=dRows.slice(dRows.lastIndexOf('<tr id="stdBoqRow_'));if(dType==='contractor')conRows+=_lr;else supRows+=_lr; // r18
     });
     // ---- Contracts for this project ----
     const projContracts=_CONTRACTS_DATA.filter(function(c){return c.project===code;});
@@ -9132,10 +9316,14 @@ function renderStdBoq(){
             '<button id="projTab_'+sc+'_dev" onclick="switchProjTab(\''+sc+'\',\'dev\')" style="'+CBTNS+'">📉 الانحرافات</button>'+
           '</div>'+
           '<div id="projTabBody_'+sc+'_boq">'+
-            '<div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.78rem">'+
+            '<div style="font-weight:700;color:var(--green);font-size:.82rem;margin:4px 0 6px">📦 الخامات ('+supItems.length+') — ليها هالك وانحراف في الأرصدة والحصر</div>'+
+            (supRows?'<div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.78rem">'+
               '<thead><tr style="color:var(--muted);font-size:.67rem"><th>#</th><th>البند</th><th>النوع</th><th>الكمية</th><th>سعر الوحدة</th><th style="color:var(--yellow)">الإجمالي</th><th>ملاحظات</th>'+(canDel?'<th>حذف</th>':'')+'</tr></thead>'+
-              '<tbody>'+dRows+'</tbody>'+
-            '</table></div>'+
+              '<tbody>'+supRows+'</tbody>'+
+            '</table></div>':'<div style="color:var(--muted);font-size:.78rem;padding:4px 0">مفيش بنود خامات.</div>')+
+            '<div style="font-weight:700;color:#f97316;font-size:.82rem;margin:14px 0 6px">🔧 المقاول ('+conItems.length+') — الكمية زي ما هي من غير انحراف</div>'+
+            (conItems.length?_drCtrTable(conItems,_drIsBoss()):'<div style="color:var(--muted);font-size:.78rem;padding:4px 0">مفيش بنود مقاول.</div>')+
+            (conRows&&canDel?'<details style="margin-top:6px"><summary style="cursor:pointer;font-size:.74rem;color:var(--muted)">تفاصيل بنود المقاول والحذف</summary><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr style="color:var(--muted);font-size:.67rem"><th>#</th><th>البند</th><th>النوع</th><th>الكمية</th><th>سعر الوحدة</th><th style="color:var(--yellow)">الإجمالي</th><th>ملاحظات</th><th>حذف</th></tr></thead><tbody>'+conRows+'</tbody></table></div></details>':'')+
           '</div>'+
           '<div id="projTabBody_'+sc+'_contracts" style="display:none">'+
             contractsTabHtml+
@@ -9187,6 +9375,7 @@ function renderStdBoq(){
       '<h3>📏 الحصر المعياري لكل مشروع <span style="font-size:.72rem;color:var(--green);font-weight:400">🔒 أرقام مقفولة = مرجع العقد</span></h3>'+
       '<p style="font-size:.76rem;color:var(--muted);margin-bottom:12px">ادخل الكميات المعيارية وفق العقد لكل مشروع — تظهر تلقائياً في تبويب الأرصدة والحصر وتُحدّث الانحرافات فوراً.</p>'+
       '<div id="stdBoqNotice" style="display:none;border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:.82rem"></div>'+
+      '<div id="stdBoqPreview"></div>'+
       (canEdit?
         '<div class="form-row" style="align-items:flex-end;flex-wrap:wrap">'+
           '<div class="form-group" style="min-width:180px"><label>المشروع *</label><select id="stdBoqProject" style="'+IS+'"><option value="">-- اختر --</option>'+projOpts2+'</select></div>'+
@@ -9237,14 +9426,14 @@ function renderStdBoq(){
 }
 function downloadStdBoqTemplate(){
   const wb=XLSX.utils.book_new();
-  const header=['المشروع','البند','الوحدة','الكمية المعيارية','كميات الأعمال','سعر الوحدة (جم)','ملاحظات'];
+  const header=['المشروع','البند','الوحدة','الكمية المعيارية','كميات الأعمال','سعر الوحدة (جم)','ملاحظات','النوع'];
 
   // Sheet 1: Template pre-filled with existing data or skeleton rows
   let dataRows=[];
   if(_STD_BOQ_DATA&&_STD_BOQ_DATA.length){
     // Export existing data so user can update it
     _STD_BOQ_DATA.forEach(d=>{
-      dataRows.push([d.project,d.item,d.unit||'',d.stdQty||0,d.stdQtyWork||0,d.unitPrice||0,d.notes||'']);
+      dataRows.push([d.project,d.item,d.unit||'',d.stdQty||0,d.stdQtyWork||0,d.unitPrice||0,d.notes||'',_drStdType(d)==='contractor'?'مقاول':'توريد']);
     });
   } else if(_STD_ITEMS_DATA&&_STD_ITEMS_DATA.length){
     // Pre-fill skeleton: each project × each standard item
@@ -13119,6 +13308,9 @@ function _renderUpdKpis(execProjects,updMap){
 
 <!-- STANDARD BOQ TAB -->
 <div id="tab-stdboq" class="content hidden"></div>
+<div id="tab-drw" class="content hidden"></div>
+<div id="tab-drw_exec" class="content hidden"></div>
+<div id="tab-inq" class="content hidden"></div>
 
 <!-- PURCHASES TAB -->
 <div id="tab-purchases" class="content hidden"></div>
