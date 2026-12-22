@@ -256,6 +256,7 @@ header .sub{font-size:.72rem;color:#a5b4fc;margin-top:1px}
   <div class="tab" onclick="showTab('drw')">📐 الرسومات</div>
   <div class="tab" onclick="showTab('drw_exec')">🛠 رسومات تنفيذ</div>
   <div class="tab" onclick="showTab('inq')">💬 استفسارات</div>
+  <div class="tab" onclick="showTab('ctrf')">📑 العقود</div>
   <div class="tab" id="adminTab" onclick="showTab('admin')" style="display:none">⚙️ الإدارة</div>
 </div>
 
@@ -500,13 +501,13 @@ var _TAB_GROUPS=[
   {id:'fin',label:'💰 المالية',tabs:['cashflow','proj_est','proj_cash']},
   {id:'supply',label:'📦 التوريد والمخازن',tabs:['purchases','deliveries','warehouse']},
   {id:'nile',label:'🏭 نايل',tabs:['nile_pr','nile_del','nile_wh']},
-  {id:'team',label:'👥 المكتب الفني',tabs:['tasks_mgr','tasks_my','updates','stdboq','balances','deviations','invoices','actual_costs','lic','drw','drw_exec','inq'],ordered:true},
-  {id:'execg',label:'🦺 مهندسين التنفيذ',tabs:['exec','inq']}, // r18b: inquiries also here for site engineers
+  {id:'team',label:'👥 المكتب الفني',tabs:['tasks_mgr','tasks_my','updates','stdboq','balances','deviations','invoices','actual_costs','lic','drw','drw_exec','inq','ctrf'],ordered:true},
+  {id:'execg',label:'🦺 مهندسين التنفيذ',tabs:['exec','inq','ctrf']}, // r18b: inquiries also here for site engineers
   {id:'csg',label:'📞 خدمة العملاء',tabs:['cs']},
   {id:'sys',label:'⚙️ تحديث وإدارة',tabs:['chat','admin']}
 ];
 var _CUR_GRP=null;
-function _grpOf(t){if(t==='inq'){var _r=window._CURRENT_ROLE||'';if(_r==='supervisor'||_r==='sitemanager'||_r==='foreman')return 'execg';} // r18b: site engineers find inquiries next to their tab
+function _grpOf(t){if(t==='inq'||t==='ctrf'){var _r=window._CURRENT_ROLE||'';if(_r==='supervisor'||_r==='sitemanager'||_r==='foreman')return 'execg';} // r18b: site engineers find inquiries next to their tab
   var g=_TAB_GROUPS.find(function(x){return x.tabs.indexOf(t)>=0;});return g?g.id:null;}
 function _tabBtn(t){return document.querySelector('.tabs .tab[onclick*="\''+t+'\'"]');}
 function _tabAllowed(t){var b=_tabBtn(t);return !!b&&b.style.display!=='none';}
@@ -1196,6 +1197,7 @@ const _TABS_CONFIG=[
   {id:'drw',label:'📐 الرسومات'},
   {id:'drw_exec',label:'🛠 رسومات تنفيذ'},
   {id:'inq',label:'💬 استفسارات'},
+  {id:'ctrf',label:'📑 العقود'},
 ];
 let _TAB_PERM_CACHE=null;let _fbTabPermInit=false;
 function _getTabPerm(){
@@ -1227,9 +1229,9 @@ const _ROLE_FORCED_TABS={
 const _ROLE_ONLY_TABS={
   ceo:['nile_wh','nile_pr','nile_del'],
   hcc:['nile_wh','nile_pr','nile_del'],
-  supervisor:['exec','inq'], // r18: + inquiries chat; r17e: site engineers see only the execution engineers tab
+  supervisor:['exec','inq','ctrf'], // r18: + inquiries chat; r17e: site engineers see only the execution engineers tab
   storekeeper:['warehouse','purchases','deliveries'], // r17u: project warehouse team
-  engineer:['tasks_my','updates','stdboq','balances','deviations','invoices','actual_costs','lic','drw','drw_exec','inq'], // r18 drawings + inquiries; r17z: Technical Office engineers
+  engineer:['tasks_my','updates','stdboq','balances','deviations','invoices','actual_costs','lic','drw','drw_exec','inq','ctrf'], // r18 drawings + inquiries; r17z: Technical Office engineers
   finance:['cashflow','proj_est','proj_cash'], // r17z: finance sees the finance group only
   nile_storekeeper:['nile_wh','nile_pr','nile_del'] // r17u: Nile warehouse team
 };
@@ -1601,7 +1603,7 @@ function showTab(t){
   if(t==='lic'){renderLic();}
   if(t==='balances'){renderBalances();}
   if(t==='stdboq'){renderStdBoq();}
-  if(t==='drw'||t==='drw_exec'){renderDrw(t);}
+  if(t==='drw'||t==='drw_exec'||t==='ctrf'){renderDrw(t);}
   if(t==='inq'){renderInq();}
   if(t==='purchases'){renderPurchases();}
   if(t==='costs'){renderCosts();}
@@ -1617,7 +1619,7 @@ function showTab(t){
   if(t==='nile_del'){renderNileDel();}
   if(t==='portfolio'){try{_renderAlerts();}catch(e){}}
   if(typeof _applySectionPerms==='function')_applySectionPerms(t);
-  ['portfolio','projects','updates','cashflow','financial','rates','developed','estimated','deviations','chat','deliveries','hq_deliveries','monthly_ach','warehouse','invoices','balances','stdboq','purchases','costs','actual_costs','proj_est','proj_cash','schedule','cs','admin','nile_wh','nile_pr','nile_del','exec','tasks_mgr','tasks_my','lic','ctrl','drw','drw_exec','inq'].forEach(id=>{
+  ['portfolio','projects','updates','cashflow','financial','rates','developed','estimated','deviations','chat','deliveries','hq_deliveries','monthly_ach','warehouse','invoices','balances','stdboq','purchases','costs','actual_costs','proj_est','proj_cash','schedule','cs','admin','nile_wh','nile_pr','nile_del','exec','tasks_mgr','tasks_my','lic','ctrl','drw','drw_exec','inq','ctrf'].forEach(id=>{
     const el=document.getElementById('tab-'+id);if(el)el.classList.toggle('hidden',id!==t);
   });
   document.querySelectorAll('.tab').forEach(el=>{
@@ -7412,7 +7414,7 @@ function _sbShowPreview(){var el=document.getElementById('stdBoqPreview');if(!el
 // ---------- Google Drive (Moaz's Apps Script, version 3) ----------
 var _DRV={url:'',v:null,init:false,busy:0};
 function _drvInit(){if(_DRV.init)return;_DRV.init=true;_DB.ref('exec/cfg/photo_url').on('value',function(s){var u=String(s.val()||'');_DRV.url=/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)?u:'';_DRV.v=null;_drvRefresh();},function(e){_fbErr('exec_cfg',e);});}
-function _drvRefresh(){['drw','drw_exec'].forEach(function(t){var el=document.getElementById('tab-'+t);if(el&&!el.classList.contains('hidden'))renderDrw(t);});}
+function _drvRefresh(){['drw','drw_exec','ctrf'].forEach(function(t){var el=document.getElementById('tab-'+t);if(el&&!el.classList.contains('hidden'))renderDrw(t);});}
 function _drvPost(body){return fetch(_DRV.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}).then(function(r){return r.json();});}
 function _drvVersion(){if(!_DRV.url)return Promise.resolve(0);if(_DRV.v!=null)return Promise.resolve(_DRV.v);
   return _drvPost({op:'ping'}).then(function(j){_DRV.v=(j&&j.ok&&+j.v)||0;return _DRV.v;}).catch(function(){return 0;});}
@@ -7422,7 +7424,7 @@ var _DRV_CHUNK=8*1024*1024; // multiple of 256 KB, as Drive needs
 function _drvSend(file,opts,prog){if(!_DRV.url)return Promise.reject(new Error('nourl'));
   var u=null;try{u=firebase.auth().currentUser;}catch(e){}if(!u)return Promise.reject(new Error('login'));
   return _drvVersion().then(function(v){if(v<3)throw new Error('oldscript');return u.getIdToken();}).then(function(tok){
-    return _drvPost({op:'start',token:tok,kind:opts.kind,name:file.name,size:file.size,mime:file.type||'application/octet-stream',section:opts.section||'',plot:opts.plot||''}).then(function(j){
+    return _drvPost({op:'start',token:tok,kind:opts.kind,name:file.name,size:file.size,mime:file.type||'application/octet-stream',section:opts.section||'',plot:opts.plot||'',item:opts.item||''}).then(function(j){
       if(!j||!j.ok)throw new Error(j&&j.err||'fail');var up=j.up,pos=0;
       var next=function(){var end=Math.min(pos+_DRV_CHUNK,file.size);var last=end>=file.size;
         return file.slice(pos,end).arrayBuffer().then(function(buf){var body={op:'chunk',token:tok,up:up,start:pos,data:_drvB64(buf)};if(last&&opts.log)body.log=opts.log;return _drvPost(body);})
@@ -7443,38 +7445,44 @@ function _drvToast(t,ok){var d=document.createElement('div');d.textContent=t;d.s
 try{document.addEventListener('change',_drvSheetHook,true);}catch(e){}
 
 // ---------- 📐 الرسومات / 🛠 رسومات تنفيذ: files go to Drive only; the dashboard keeps "this plot has drawings" ----------
-var _DRW={drw:{},drw_exec:{}},_DRW_INIT=false;
-var _DRW_CFG={drw:{label:'📐 الرسومات',kind:'drawing',folder:'الرسومات',node:'drawings/arch'},drw_exec:{label:'🛠 رسومات تنفيذ',kind:'shop',folder:'رسومات تنفيذية',node:'drawings/shop'}};
+var _DRW={drw:{},drw_exec:{},ctrf:{}},_DRW_INIT=false;
+var _DRW_ACC={drw:'.dwg,.dxf,.rvt,.rfa,.rte,.pdf,.zip,.rar,.7z',ctr:'.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.heic,.zip,.rar,.7z,.dwg'};
+var _DRW_CFG={drw:{label:'📐 الرسومات',kind:'drawing',folder:'الرسومات',node:'drawings/arch',acc:'drw',hint:'كاد (dwg/dxf)، ريفيت (rvt/rfa)، PDF، أو ملف مضغوط (zip/rar/7z)',what:'رسومات'},
+  drw_exec:{label:'🛠 رسومات تنفيذ',kind:'shop',folder:'رسومات تنفيذية',node:'drawings/shop',acc:'drw',hint:'كاد (dwg/dxf)، ريفيت (rvt/rfa)، PDF، أو ملف مضغوط (zip/rar/7z)',what:'رسومات'},
+  ctrf:{label:'📑 العقود',kind:'contract',folder:'العقود',node:'contracts_files',acc:'ctr',item:true,hint:'PDF، وورد، إكسيل، صور، أو ملف مضغوط',what:'عقود'}}; // r18c: contracts per plot and work item
 function _drwInit(){if(_DRW_INIT)return;_DRW_INIT=true;_drvInit();Object.keys(_DRW_CFG).forEach(function(t){_DB.ref(_DRW_CFG[t].node).on('value',function(s){_DRW[t]=s.val()||{};_drvRefresh();},function(e){_fbErr('drawings',e);});});}
 function _drwCanUp(){var r=_getBaseRole(window._CURRENT_ROLE||'viewer');return r==='admin'||r==='editor'||r==='engineer'||r==='supervisor';}
 function renderDrw(t){var el=document.getElementById('tab-'+t);if(!el)return;_drwInit();var C=_DRW_CFG[t];var D=_DRW[t]||{};
-  var plots=Object.keys(D).map(function(c){var L=D[c]||{};var ks=Object.keys(L);var last='';ks.forEach(function(k){var a=String((L[k]||{}).at||'');if(a>last)last=a;});return {c:c,n:ks.length,last:last};}).filter(function(x){return x.n;}).sort(function(a,b){return String(_projName(a.c)).localeCompare(String(_projName(b.c)),undefined,{numeric:true});});
+  var plots=Object.keys(D).map(function(c){var L=D[c]||{};var ks=Object.keys(L);var last='',it={};ks.forEach(function(k){var a=String((L[k]||{}).at||'');if(a>last)last=a;var b=(L[k]||{}).item;if(b)it[b]=(it[b]||0)+1;});return {c:c,n:ks.length,last:last,it:it};}).filter(function(x){return x.n;}).sort(function(a,b){return String(_projName(a.c)).localeCompare(String(_projName(b.c)),undefined,{numeric:true});});
   var opts='<option value="">— اختار القطعة —</option>'+PROJECTS.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),undefined,{numeric:true});}).map(function(p){return '<option value="'+_drE(p.code)+'">'+_drE(p.name)+'</option>';}).join('');
   var boss=_drIsBoss();var st=!_DRV.url?'<span style="color:var(--red)">لينك الدرايف لسه متحطش (بيتحط من 🦺 مهندسين التنفيذ ← 📸 صور الموقع).</span>':'<span id="drwVer_'+t+'" style="color:var(--muted)">بيتأكد من كود الدرايف…</span>';
   el.innerHTML='<div class="section-title">'+C.label+' <span style="font-size:.72rem;font-weight:400;color:var(--muted)">الملفات بتتحفظ على الدرايف في فولدر "'+C.folder+'" بس، والداشبورد بيكتب إن رسومات القطعة موجودة</span></div>'
     +(_drwCanUp()?'<div class="form-section" style="margin-bottom:14px"><h3>📤 رفع رسومات</h3><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">'
       +'<select id="drwPlot_'+t+'" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 10px;font-family:Cairo,sans-serif;font-size:.8rem;min-width:180px">'+opts+'</select>'
-      +'<label class="q-chip on" style="cursor:pointer;padding:8px 14px">📎 اختار الملفات<input type="file" id="drwFiles_'+t+'" data-drv="no" multiple accept=".dwg,.dxf,.rvt,.rfa,.rte,.pdf,.zip,.rar,.7z" style="display:none" onchange="_drwUpload(\''+t+'\')"></label>'
-      +'<span style="font-size:.7rem;color:var(--muted)">كاد (dwg/dxf)، ريفيت (rvt/rfa)، PDF، أو ملف مضغوط (zip/rar/7z)</span></div>'
+      +(C.item?'<input id="drwItem_'+t+'" list="drwItems_'+t+'" placeholder="البند (مثلاً: خرسانات، سباكة)" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 10px;font-family:Cairo,sans-serif;font-size:.8rem;min-width:170px"><datalist id="drwItems_'+t+'">'+(typeof _STD_PKGS!=='undefined'?_STD_PKGS:[]).map(function(x){return '<option value="'+_drE(x)+'">';}).join('')+'</datalist>':'')
+      +'<label class="q-chip on" style="cursor:pointer;padding:8px 14px">📎 اختار الملفات<input type="file" id="drwFiles_'+t+'" data-drv="no" multiple accept="'+_DRW_ACC[C.acc]+'" style="display:none" onchange="_drwUpload(\''+t+'\')"></label>'
+      +'<span style="font-size:.7rem;color:var(--muted)">'+C.hint+'</span></div>'
       +'<div id="drwMsg_'+t+'" style="font-size:.84rem;font-weight:700;margin-top:8px;min-height:1em;color:'+((_DRW_MSG[t]||{}).c||'var(--muted)')+'">'+_drE((_DRW_MSG[t]||{}).x||'')+'</div><div style="font-size:.72rem;margin-top:4px">'+st+'</div></div>':'')
-    +'<div class="section-title" style="margin-top:8px">✅ القطع اللي رسوماتها موجودة ('+plots.length+')</div>'
-    +(plots.length?'<div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.82rem"><thead><tr style="color:var(--muted);font-size:.7rem"><th>#</th><th>القطعة</th><th>عدد الملفات</th><th>آخر رفع</th></tr></thead><tbody>'
-      +plots.map(function(x,i){return '<tr><td style="text-align:center;color:var(--muted)">'+(i+1)+'</td><td><b>'+_drE(_projName(x.c)||x.c)+'</b> <span style="color:var(--green)">✓ رسوماتها موجودة</span></td><td style="text-align:center">'+x.n+'</td><td style="font-size:.74rem;color:var(--muted)">'+(x.last?_drE(new Date(x.last).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'})):'—')+'</td></tr>';}).join('')
-      +'</tbody></table></div>':'<div style="color:var(--muted);font-size:.82rem;padding:10px 0">لسه مفيش قطع اترفعلها رسومات هنا.</div>');
+    +'<div class="section-title" style="margin-top:8px">✅ القطع اللي '+C.what+'ها موجودة ('+plots.length+')</div>'
+    +(plots.length?'<div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.82rem"><thead><tr style="color:var(--muted);font-size:.7rem"><th>#</th><th>القطعة</th>'+(C.item?'<th>البنود</th>':'')+'<th>عدد الملفات</th><th>آخر رفع</th></tr></thead><tbody>'
+      +plots.map(function(x,i){return '<tr><td style="text-align:center;color:var(--muted)">'+(i+1)+'</td><td><b>'+_drE(_projName(x.c)||x.c)+'</b> <span style="color:var(--green)">✓ '+C.what+'ها موجودة</span></td>'+(C.item?'<td style="font-size:.76rem">'+Object.keys(x.it).map(function(b){return _drE(b)+' ('+x.it[b]+')';}).join(' · ')+'</td>':'')+'<td style="text-align:center">'+x.n+'</td><td style="font-size:.74rem;color:var(--muted)">'+(x.last?_drE(new Date(x.last).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'})):'—')+'</td></tr>';}).join('')
+      +'</tbody></table></div>':'<div style="color:var(--muted);font-size:.82rem;padding:10px 0">لسه مفيش قطع اترفعلها '+C.what+' هنا.</div>');
   if(_DRV.url)_drvVersion().then(function(v){var s=document.getElementById('drwVer_'+t);if(!s)return;if(v>=3){s.textContent='✓ الرفع على الدرايف شغال';s.style.color='var(--green)';}else{s.textContent=boss?'⚠ كود الدرايف على حسابك لسه النسخة القديمة، حدّثه عشان الرفع يشتغل':'⚠ الرفع لسه مش متفعّل. كلّم م. معاذ.';s.style.color='var(--yellow)';}});}
 var _DRW_BUSY=false,_DRW_MSG={};
 function _drwUpload(t){var C=_DRW_CFG[t];var inp=document.getElementById('drwFiles_'+t);var say=function(x,c){_DRW_MSG[t]={x:x,c:c||'var(--muted)'};var m=document.getElementById('drwMsg_'+t);if(m){m.textContent=x;m.style.color=c||'var(--muted)';}};
   var code=(document.getElementById('drwPlot_'+t)||{}).value||'';var files=inp&&inp.files?Array.prototype.slice.call(inp.files):[];if(!files.length)return;
   var reset=function(){if(inp)inp.value='';};
   if(!code){say('⚠ اختار القطعة الأول','var(--red)');reset();return;}
+  var item=C.item?String((document.getElementById('drwItem_'+t)||{}).value||'').trim().slice(0,60):'';if(C.item&&!item){say('⚠ اكتب البند الأول','var(--red)');reset();return;}
   if(_DRW_BUSY){say('⏳ استنى الرفع اللي شغال يخلص','var(--yellow)');reset();return;}
-  var bad=files.filter(function(f){return !/\.(dwg|dxf|rvt|rfa|rte|pdf|zip|rar|7z)$/i.test(f.name);});if(bad.length){say('⚠ الملف "'+bad[0].name+'" مش كاد ولا ريفيت ولا PDF ولا مضغوط','var(--red)');reset();return;}
+  var okx=_DRW_ACC[C.acc].split(',').map(function(x){return x.slice(1);});var bad=files.filter(function(f){var e=(String(f.name).match(/\.([a-z0-9]+)$/i)||[])[1];return !e||okx.indexOf(e.toLowerCase())<0;});if(bad.length){say('⚠ نوع الملف "'+bad[0].name+'" مش مقبول هنا ('+C.hint+')','var(--red)');reset();return;}
   _DRW_BUSY=true;var done=0;var plot=_projName(code)||code;var bid='d'+Date.now().toString(36);
   var chain=Promise.resolve();files.forEach(function(f,i){chain=chain.then(function(){
     var ext=(String(f.name).match(/\.([a-z0-9]+)$/i)||[])[1]||'';var id=bid+'_'+i;
-    return _drvSend(f,{kind:C.kind,plot:plot,log:{path:C.node+'/'+code+'/'+id,rec:{ext:String(ext).toLowerCase(),size:f.size}}},function(a,b){say('⏳ بيترفع '+(i+1)+' من '+files.length+' — '+Math.round(a/b*100)+'%');})
-      .then(function(r){done++;if(!r||!r.logged){var rec={ext:String(ext).toLowerCase(),size:f.size,by:_tkMe(),at:new Date().toISOString()};(_DRW[t][code]=_DRW[t][code]||{})[id]=rec;return _DB.ref(C.node+'/'+code+'/'+id).set(rec).catch(function(){});}});});});
-  chain.then(function(){say(done>1?'✅ اترفع '+done+' ملفات على الدرايف، ورسومات '+plot+' متسجلة':'✅ الملف اترفع على الدرايف، ورسومات '+plot+' متسجلة','var(--green)');try{addChangelog(C.label+' — '+plot+' ('+done+' ملف)');}catch(e){}})
+    var rec0={ext:String(ext).toLowerCase(),size:f.size};if(item)rec0.item=item;
+    return _drvSend(f,{kind:C.kind,plot:plot,item:item,log:{path:C.node+'/'+code+'/'+id,rec:rec0}},function(a,b){say('⏳ بيترفع '+(i+1)+' من '+files.length+' — '+Math.round(a/b*100)+'%');})
+      .then(function(r){done++;if(!r||!r.logged){var rec=Object.assign({},rec0,{by:_tkMe(),at:new Date().toISOString()});(_DRW[t][code]=_DRW[t][code]||{})[id]=rec;return _DB.ref(C.node+'/'+code+'/'+id).set(rec).catch(function(){});}});});});
+  chain.then(function(){say((done>1?'✅ اترفع '+done+' ملفات على الدرايف، و':'✅ الملف اترفع على الدرايف، و')+C.what+' '+plot+(item?' ('+item+')':'')+' متسجلة','var(--green)');try{addChangelog(C.label+' — '+plot+' ('+done+' ملف)');}catch(e){}})
     .catch(function(e){say((done?'اترفع '+done+' من '+files.length+'، والباقي: ':'')+'⚠ '+_drvErrTxt(e),'var(--red)');})
     .then(function(){_DRW_BUSY=false;reset();renderDrw(t);});}
 
@@ -13312,6 +13320,7 @@ function _renderUpdKpis(execProjects,updMap){
 <div id="tab-drw" class="content hidden"></div>
 <div id="tab-drw_exec" class="content hidden"></div>
 <div id="tab-inq" class="content hidden"></div>
+<div id="tab-ctrf" class="content hidden"></div>
 
 <!-- PURCHASES TAB -->
 <div id="tab-purchases" class="content hidden"></div>
