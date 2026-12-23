@@ -6226,13 +6226,20 @@ function _mxGroupRows(grp,cols){
 
 // ===== r14: مهام المكتب الفني + رسومات التراخيص =====
 var _TK_TEAM=[{u:'huseiny',n:'الحسيني'},{u:'eman',n:'ايمان'},{u:'farah',n:'فرح'},{u:'ahmedalaa',n:'احمد علاء'},{u:'ammar',n:'عمار'}];
+// r18i: the team for task assignment = the fixed names above + every Technical Office account added from the admin tab (removed accounts left out)
+function _tkTeam(){var out=[],seen={};var add=function(u,n){u=String(u||'').trim().toLowerCase();if(!u||seen[u]||_REMOVED_USERS.indexOf(u)>=0||_REMOVED_USERS.indexOf(String(n||''))>=0)return;seen[u]=1;out.push({u:u,n:String(n||u)});};
+  _TK_TEAM.forEach(function(m){add(m.u,m.n);});
+  var isTO=function(r){var x=(typeof _EXTRA_ROLES!=='undefined'&&_EXTRA_ROLES[r])?(_EXTRA_ROLES[r].baseRole||''):r;return x==='engineer'||x==='editor';};
+  try{var fb=(_getUsers()||[]);var st=(_STATIC_USERS||[]).filter(function(x){return !fb.some(function(y){return String(y.username).toLowerCase()===String(x.username).toLowerCase();});});
+    fb.concat(st).forEach(function(x){if(x&&isTO(x.role)&&_REMOVED_USERS.indexOf(x.username)<0)add(x.username,x.fullname||x.name||x.username);});}catch(e){}
+  return out;}
 var _TK={};var _TK_INIT=false;var _TK_EDIT=null;var _TK_F={who:'',st:'',mon:'',q:''};var _TK_MYWHO='';
 function _tkEsc(s){return _hubEsc(s==null?'':String(s));}
 function _tkSess(){return window._CURRENT_SESSION||{};}
 function _tkMe(){return String(_tkSess().username||'').toLowerCase();}
 function _tkIsMgr(){return window._CURRENT_ROLE==='admin'||_tkMe()==='huseiny';}
 function _tkCanSee(){var b=_getBaseRole(window._CURRENT_ROLE||'viewer');return b==='admin'||b==='editor'||b==='engineer';}
-function _tkName(u){var t=_TK_TEAM.find(function(x){return x.u===u;});if(t)return t.n;try{var a=(_getUsers()||[]).concat(_STATIC_USERS||[]).find(function(x){return x.username===u;});if(a)return a.fullname||u;}catch(e){}if(u&&u===_tkMe()&&_tkSess().fullname)return _tkSess().fullname;return u||'—';}
+function _tkName(u){var t=_tkTeam().find(function(x){return x.u===u;});if(t)return t.n;try{var a=(_getUsers()||[]).concat(_STATIC_USERS||[]).find(function(x){return x.username===u;});if(a)return a.fullname||u;}catch(e){}if(u&&u===_tkMe()&&_tkSess().fullname)return _tkSess().fullname;return u||'—';}
 function _tkToday(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function _tkFmt(v){return (Math.round((+v||0)*10)/10).toLocaleString('en-US');}
 function _tkInit(){if(_TK_INIT)return;_TK_INIT=true;
@@ -6262,7 +6269,7 @@ function renderTasksMgr(){
   var all=_tkList();var F=_TK_F;
   var inMon=all.filter(function(t){return _tkInMonth(t,F.mon);});
   var S=_tkStats(inMon);
-  var team=_TK_TEAM.map(function(m){var L=inMon.filter(function(t){return t.assignee===m.u;});var st=_tkStats(L);
+  var team=_tkTeam().map(function(m){var L=inMon.filter(function(t){return t.assignee===m.u;});var st=_tkStats(L);
     var openAll=all.filter(function(t){return t.assignee===m.u&&_tkStatus(t)!=='منتهية';}).length;return {m:m,s:st,openAll:openAll};});
   var idle=team.filter(function(x){return !x.openAll;}).map(function(x){return x.m.n;});
   var months={};all.forEach(function(t){[t.due,t.start].forEach(function(d){if(d)months[String(d).slice(0,7)]=1;});});
@@ -6275,7 +6282,7 @@ function renderTasksMgr(){
   var list=inMon.filter(function(t){return (!F.who||t.assignee===F.who)&&(!F.st||_tkStatus(t)===F.st)&&(!F.q||(String(t.title)+' '+String(t.desc||'')+' '+_tkProjName(t.project)).toLowerCase().indexOf(F.q.toLowerCase())>=0);})
     .sort(function(a,b){var o={'متأخرة':0,'جارية':1,'جديدة':2,'منتهية':3};return (o[_tkStatus(a)]-o[_tkStatus(b)])||String(a.due||'').localeCompare(String(b.due||''));});
   var E=_TK_EDIT?_TK[_TK_EDIT]||null:null;
-  var memOpts=function(sel){return '<option value="">— اختار —</option>'+_TK_TEAM.map(function(m){return '<option value="'+m.u+'"'+(sel===m.u?' selected':'')+'>'+_tkEsc(m.n)+'</option>';}).join('');};
+  var memOpts=function(sel){return '<option value="">— اختار —</option>'+_tkTeam().map(function(m){return '<option value="'+m.u+'"'+(sel===m.u?' selected':'')+'>'+_tkEsc(m.n)+'</option>';}).join('');};
   var prOpts=function(sel){return ['عالية','متوسطة','عادية'].map(function(p){return '<option'+((sel||'متوسطة')===p?' selected':'')+'>'+p+'</option>';}).join('');};
   var projList='<datalist id="tkProjList">'+PROJECTS.map(function(p){return '<option value="'+_tkEsc(p.name)+' ('+p.code+')">';}).join('')+'</datalist>';
   var rows=list.map(function(t,i){var st=_tkStatus(t);var col=_tkStColor(st);
@@ -6304,7 +6311,7 @@ function renderTasksMgr(){
     +'<div class="form-group" style="justify-content:flex-end"><label style="color:transparent">.</label><div style="display:flex;gap:6px"><button class="form-btn form-btn-green" onclick="_tkSave()">'+(E?'💾 احفظ التعديل':'✅ وزّع المهمة')+'</button>'+(E?'<button class="form-btn" style="background:var(--card);color:var(--text);border:1px solid var(--border)" onclick="_TK_EDIT=null;renderTasksMgr()">إلغاء</button>':'')+'</div></div></div>'
     +'<div id="tkMsg" style="font-size:.78rem;margin-top:6px"></div></div>'
     +'<div class="section-title" style="flex-wrap:wrap;gap:8px"><span>📋 كل المهام ('+list.length+')</span><span style="display:inline-flex;gap:8px;flex-wrap:wrap;align-items:center;margin-right:10px">'
-    +'<select onchange="_tkSetF(\'who\',this.value)" class="tk-f">'+'<option value="">كل الفريق</option>'+_TK_TEAM.map(function(m){return '<option value="'+m.u+'"'+(F.who===m.u?' selected':'')+'>'+_tkEsc(m.n)+'</option>';}).join('')+'</select>'
+    +'<select onchange="_tkSetF(\'who\',this.value)" class="tk-f">'+'<option value="">كل الفريق</option>'+_tkTeam().map(function(m){return '<option value="'+m.u+'"'+(F.who===m.u?' selected':'')+'>'+_tkEsc(m.n)+'</option>';}).join('')+'</select>'
     +'<select onchange="_tkSetF(\'st\',this.value)" class="tk-f"><option value="">كل الحالات</option>'+['متأخرة','جارية','جديدة','منتهية'].map(function(s){return '<option'+(F.st===s?' selected':'')+'>'+s+'</option>';}).join('')+'</select>'
     +'<select onchange="_tkSetF(\'mon\',this.value)" class="tk-f">'+monOpts+'</select>'
     +'<input class="tk-f" placeholder="🔍 بحث" value="'+_tkEsc(F.q)+'" onchange="_tkSetF(\'q\',this.value)">'
@@ -6346,7 +6353,7 @@ function renderTasksMy(){
   var open=mine.filter(function(t){return _tkStatus(t)!=='منتهية';}).sort(function(a,b){return String(a.due||'').localeCompare(String(b.due||''));});
   var done=mine.filter(function(t){return _tkStatus(t)==='منتهية';}).sort(function(a,b){return String(b.doneAt||'').localeCompare(String(a.doneAt||''));});
   var today=_tkToday();
-  var pick=mgr?'<select onchange="_TK_MYWHO=this.value;renderTasksMy()" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-family:Cairo,sans-serif;font-size:.78rem;margin-right:10px"><option value="">أنا</option>'+_TK_TEAM.map(function(m){return '<option value="'+m.u+'"'+(_TK_MYWHO===m.u?' selected':'')+'>'+_tkEsc(m.n)+'</option>';}).join('')+'</select>':'';
+  var pick=mgr?'<select onchange="_TK_MYWHO=this.value;renderTasksMy()" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-family:Cairo,sans-serif;font-size:.78rem;margin-right:10px"><option value="">أنا</option>'+_tkTeam().map(function(m){return '<option value="'+m.u+'"'+(_TK_MYWHO===m.u?' selected':'')+'>'+_tkEsc(m.n)+'</option>';}).join('')+'</select>':'';
   var card=function(t){var st=_tkStatus(t);var col=_tkStColor(st);var dl=t.due?Math.round((new Date(t.due)-new Date(today))/864e5):null;
     var pOpts='';for(var p=0;p<=100;p+=10)pOpts+='<option value="'+p+'"'+((+t.pct||0)===p?' selected':'')+'>'+p+'%</option>';
     if((+t.pct||0)%10)pOpts='<option value="'+(+t.pct||0)+'" selected>'+(+t.pct||0)+'%</option>'+pOpts;
@@ -6383,7 +6390,7 @@ function _tkExport(all){if(typeof XLSX==='undefined'){alert('مكتبة Excel م
   var wb=XLSX.utils.book_new();var ws=XLSX.utils.aoa_to_sheet([H].concat(R));ws['!cols']=[{wch:4},{wch:34},{wch:12},{wch:12},{wch:9},{wch:11},{wch:11},{wch:9},{wch:9},{wch:12},{wch:9},{wch:28},{wch:12},{wch:30}];
   XLSX.utils.book_append_sheet(wb,ws,'المهام');
   if(all&&mgr){var K=[['الاسم','إجمالي','مفتوحة','منتهية','متأخرة','متوسط الإنجاز %','الالتزام بالمواعيد %','مفيش مهام مفتوحة']];
-    _TK_TEAM.forEach(function(m){var s=_tkStats(L.filter(function(t){return t.assignee===m.u;}));var oa=_tkList().filter(function(t){return t.assignee===m.u&&_tkStatus(t)!=='منتهية';}).length;K.push([m.n,s.n,s.open,s.done,s.late,s.avg,s.onPct==null?'':s.onPct,oa?'':'⚠']);});
+    _tkTeam().forEach(function(m){var s=_tkStats(L.filter(function(t){return t.assignee===m.u;}));var oa=_tkList().filter(function(t){return t.assignee===m.u&&_tkStatus(t)!=='منتهية';}).length;K.push([m.n,s.n,s.open,s.done,s.late,s.avg,s.onPct==null?'':s.onPct,oa?'':'⚠']);});
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(K),'KPIs');}
   XLSX.writeFile(wb,(all&&mgr?'مهام_المكتب_الفني_':'مهامي_')+_tkToday()+'.xlsx');}
 // ---------- رسومات تراخيص ----------
@@ -7048,7 +7055,7 @@ function _ctData(){
   // technical office
   var L=[];try{L=_tkList();}catch(e){}var S=_tkStats(L);var mon=new Date().toISOString().slice(0,7);
   A.tk={S:S,rev:L.filter(function(t){return (+t.pct||0)>=100&&!t.rev;}).length,doneMon:L.filter(function(t){return (+t.pct||0)>=100&&String(t.doneAt||'').slice(0,7)===mon;}).length,
-    team:_TK_TEAM.map(function(m){var my=L.filter(function(t){return t.assignee===m.u;});var s=_tkStats(my);return {n:m.n,open:s.open,late:s.late,done:my.filter(function(t){return (+t.pct||0)>=100&&String(t.doneAt||'').slice(0,7)===mon;}).length};}),
+    team:_tkTeam().map(function(m){var my=L.filter(function(t){return t.assignee===m.u;});var s=_tkStats(my);return {n:m.n,open:s.open,late:s.late,done:my.filter(function(t){return (+t.pct||0)>=100&&String(t.doneAt||'').slice(0,7)===mon;}).length};}),
     lateList:L.filter(function(t){return _tkStatus(t)==='متأخرة';}).sort(function(a,b){return String(a.due).localeCompare(String(b.due));})};
   // execution engineers
   try{A.ex=_exBossData(_exWeekStart());}catch(e){A.ex=null;}
