@@ -6256,6 +6256,7 @@ function _tkStage(t){if(!t||(+t.pct||0)<100)return '';if(_tkApproved(t))return '
 function _tkApprover(t){var g=_tkStage(t);if(g==='rev')return String(t.assignee||'').toLowerCase()==='huseiny'?'اعتماد م. معاذ':'مراجعة م. الحسيني';return 'اعتماد م. معاذ';}
 function _tkCanApprove(t){var g=_tkStage(t);var adm=window._CURRENT_ROLE==='admin';var me=_tkMe();var own=String(t&&t.assignee||'').toLowerCase()==='huseiny';
   if(g==='rev')return own?adm:(me==='huseiny');if(g==='apr')return adm;return false;}
+function _tkCanSkipRev(t){return !!t&&_tkStage(t)===''&&_tkMe()==='huseiny'&&String(t.assignee||'').toLowerCase()!=='huseiny';}
 function _tkActLbl(t){return _tkStage(t)==='rev'&&!(String(t.assignee||'').toLowerCase()==='huseiny')?'✔ تم المراجعة':'✔ تم الاعتماد';}
 function _tkNm(u){return String(u||'').toLowerCase()===_tkBossU()?'م. معاذ':_tkName(u);}
 function _tkTrail(t){var _tkName=_tkNm;var a=[];if(t.apr&&t.apr.by){if(t.rev&&t.rev.by&&t.rev.by!==t.apr.by)a.push('✔ راجعها '+_tkEsc(_tkName(t.rev.by)));a.push('✔ اعتمدها '+_tkEsc(_tkName(t.apr.by)));}else if(_tkApproved(t))a.push('✔ اعتمدها '+_tkEsc(_tkName(t.rev.by)));return a.length?'<span style="color:var(--green)">'+a.join(' · ')+'</span>':'';}
@@ -6375,7 +6376,7 @@ function renderTasksMy(){
       +(t.desc?'<div style="font-size:.76rem;color:var(--muted);margin-top:4px">'+_tkEsc(t.desc)+'</div>':'')
       +'<div style="font-size:.74rem;color:var(--muted);margin:6px 0">التسليم <b style="color:var(--text)">'+_tkEsc(t.due||'—')+'</b>'+(dl!=null&&st!=='منتهية'?(dl<0?' · <span style="color:var(--red)">متأخرة '+(-dl)+' يوم</span>':' · فاضل '+dl+' يوم'):'')+' · الأولوية '+_tkEsc(t.priority||'متوسطة')+' · من '+_tkEsc(_tkName(t.createdBy))+'</div>'
       +_tkBar(t.pct,col)
-      +(canUp&&st!=='منتهية'&&st!=='تحت المراجعة'?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center"><select id="tkp_'+_tkEsc(t.id)+'" style="font-size:.76rem">'+pOpts+'</select><input id="tkn_'+_tkEsc(t.id)+'" placeholder="ملاحظة (اختياري)" value="" style="flex:1;min-width:160px;font-size:.76rem;font-family:Cairo,sans-serif"><button class="q-chip on" onclick="_tkMyUpd(\''+_tkEsc(t.id)+'\')">💾 حدّث</button><button class="q-chip on" style="background:rgba(34,197,94,.18);border-color:var(--green);color:var(--green)" onclick="_tkDone(\''+_tkEsc(t.id)+'\')">✅ تم الإنجاز</button></div>'
+      +(canUp&&st!=='منتهية'&&st!=='تحت المراجعة'?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center"><select id="tkp_'+_tkEsc(t.id)+'" style="font-size:.76rem">'+pOpts+'</select><input id="tkn_'+_tkEsc(t.id)+'" placeholder="ملاحظة (اختياري)" value="" style="flex:1;min-width:160px;font-size:.76rem;font-family:Cairo,sans-serif"><button class="q-chip on" onclick="_tkMyUpd(\''+_tkEsc(t.id)+'\')">💾 حدّث</button>'+(_tkCanSkipRev(t)?'<button class="q-chip" onclick="_tkReview(\''+_tkEsc(t.id)+'\')">✔ تم المراجعة</button>':'<button class="q-chip on" style="background:rgba(34,197,94,.18);border-color:var(--green);color:var(--green)" onclick="_tkDone(\''+_tkEsc(t.id)+'\')">✅ تم الإنجاز</button>')+'</div>'
         :'<div style="font-size:.72rem;margin-top:5px">'+(+t.pct||0)+'%'+(t.doneAt?' · خلصت '+_tkEsc(String(t.doneAt).slice(0,10))+(_tkOnTime(t)?' <span style="color:var(--green)">في الميعاد</span>':' <span style="color:var(--yellow)">بعد الميعاد</span>'):'')+'</div>')
       +(st==='تحت المراجعة'?'<div style="font-size:.76rem;color:var(--yellow);margin-top:6px;font-weight:700">⏳ خلصت ومستنية '+_tkEsc(_tkApprover(t))+(_tkCanApprove(t)?' <button class="q-chip on" onclick="_tkReview(\''+_tkEsc(t.id)+'\')">'+_tkActLbl(t)+'</button> <button class="q-chip" onclick="_tkReturn(\''+_tkEsc(t.id)+'\')">↩ رجّعها</button>':'')+'</div>'+(t.rev&&t.rev.by&&_tkStage(t)==='apr'?'<div style="font-size:.7rem;color:var(--green);margin-top:3px">✔ راجعها '+_tkEsc(_tkName(t.rev.by))+'</div>':''):'')
       +(st==='منتهية'?'<div style="font-size:.72rem;margin-top:5px">'+_tkTrail(t)+'</div>':'')
@@ -6494,7 +6495,7 @@ function _licExport(){if(typeof XLSX==='undefined'){alert('مكتبة Excel ما
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sum),'ملخص');XLSX.writeFile(wb,'رسومات_تراخيص_'+_tkToday()+'.xlsx');}
 // ---------- r14b: مهامي للمديرين = متابعة المهام + القطع المتأخرة + عجز المخازن ----------
 function _tkFollowList(){var me=_tkMe();var adm=window._CURRENT_ROLE==='admin';
-  return _tkList().filter(function(t){return t.assignee!==me&&(adm||t.createdBy===me||(me==='huseiny'&&_tkStage(t)!==''));});}
+  return _tkList().filter(function(t){return t.assignee!==me&&(adm||t.createdBy===me||me==='huseiny');});}
 function _tkLatePlots(){var out=[];try{(ACTIVE_CODES||[]).forEach(function(c){var u=(UPDATES||[]).find(function(x){return x.code===c;});if(!u)return;var pl=_plannedPct(u);if(pl==null)return;var a=+u.pct||0;var d=a-pl;if(d<-5)out.push({c:c,n:u.name||_tkProjName(c),a:a,pl:pl,d:d});});}catch(e){}
   return out.sort(function(x,y){return x.d-y.d;});}
 function _tkShortages(){var out=[],seen={};
@@ -6502,8 +6503,10 @@ function _tkShortages(){var out=[],seen={};
   try{var m={};(_WAREHOUSE_DATA||[]).forEach(function(d){var k=String(d.item||'').trim().toLowerCase();if(!k)return;var o=m[k]||(m[k]={n:d.item,b:0,u:d.unit||''});o.b+=(d.type==='توريد'?1:-1)*(+d.qty||0);});
     Object.keys(m).forEach(function(k){if(!seen[k]&&m[k].b<-0.001)out.push({n:m[k].n,b:m[k].b,u:m[k].u,min:null,st:'الرصيد بالسالب',lvl:3});});}catch(e){}
   return out.sort(function(a,b){return b.lvl-a.lvl||a.b-b.b;});}
-function _tkReview(id){var t=_TK[id];if(!t||!_tkCanApprove(t))return;var g=_tkStage(t);var r={by:_tkMe(),at:new Date().toISOString()};var up={ret:null},w;
-  if(g==='rev'&&String(t.assignee||'').toLowerCase()!=='huseiny'){up.rev=r;w=' راجع ';}else{up.apr=r;if(!t.rev)up.rev=r;w=' اعتمد ';}
+function _tkReview(id){var t=_TK[id];if(!t)return;var skip=_tkCanSkipRev(t);if(!skip&&!_tkCanApprove(t))return;var g=_tkStage(t);var r={by:_tkMe(),at:new Date().toISOString()};var up={ret:null},w;
+  if(skip){if(!confirm('"'+t.title+'" لسه على '+(+t.pct||0)+'%. تعلّمها تم المراجعة وتبعتها لاعتماد م. معاذ؟'))return;var lg=Array.isArray(t.log)?t.log.slice(-19):[];lg.push({at:r.at,by:r.by,pct:100,note:'تم المراجعة مباشرة من الحسيني'});
+    up.pct=100;up.doneAt=t.doneAt||r.at;up.rev=r;up.apr=null;up.log=lg;up.updatedAt=r.at;up.updatedBy=r.by;w=' راجع (مباشرة) ';}
+  else if(g==='rev'&&String(t.assignee||'').toLowerCase()!=='huseiny'){up.rev=r;w=' راجع ';}else{up.apr=r;if(!t.rev)up.rev=r;w=' اعتمد ';}
   Object.keys(up).forEach(function(k){if(up[k]==null)delete t[k];else t[k]=up[k];});
   _DB.ref('tasks/'+id).update(up).then(function(){_fbOk();}).catch(function(e){_fbErr('tasks',e);});try{addChangelog('المهام — '+_tkNm(_tkMe())+w+'"'+t.title+'" بتاعة '+_tkName(t.assignee));}catch(e){}_tkRerender();}
 function _tkDone(id){var t=_TK[id];if(!t)return;var me=_tkMe();if(t.assignee!==me&&!_tkIsMgr())return;if(!confirm('تأكيد إنك خلصت "'+t.title+'"؟ هتروح لـ م. الحسيني يراجعها'))return;
@@ -6525,7 +6528,7 @@ function _tkMgrHtml(){var F=_tkFollowList();var today=_tkToday();
     return '<tr><td><b>'+_tkEsc(t.title)+'</b>'+(t.project?'<span style="font-size:.7rem;color:var(--accent2)"> · '+_tkEsc(_tkProjName(t.project))+'</span>':'')+(t.note?'<div style="font-size:.7rem;color:var(--muted)">📝 '+_tkEsc(t.note)+'</div>':'')+'</td>'
       +'<td style="white-space:nowrap">'+_tkEsc(_tkName(t.assignee))+'</td><td style="white-space:nowrap;font-size:.74rem">'+_tkEsc(t.due||'')+(dl!=null&&st!=='منتهية'?'<div style="font-size:.68rem;color:'+(dl<0?'var(--red)':'var(--muted)')+'">'+(dl<0?'متأخرة '+(-dl)+' يوم':'فاضل '+dl+' يوم')+'</div>':'')+(st==='منتهية'&&t.doneAt?'<div style="font-size:.68rem;color:'+(_tkOnTime(t)?'var(--green)':'var(--yellow)')+'">خلصت '+_tkEsc(String(t.doneAt).slice(0,10))+'</div>':'')+'</td>'
       +'<td style="min-width:100px">'+_tkBar(t.pct,col)+'<div style="font-size:.7rem;text-align:center">'+(+t.pct||0)+'%</div></td><td style="text-align:center;font-size:.74rem;font-weight:700;color:'+col+'">'+st+'</td>'
-      +'<td style="text-align:center;white-space:nowrap">'+(btn?'<button class="q-chip on" onclick="_tkReview(\''+_tkEsc(t.id)+'\')">'+_tkActLbl(t)+'</button> <button class="q-chip" onclick="_tkReturn(\''+_tkEsc(t.id)+'\')">↩ رجّعها</button>':(_tkStatus(t)==='تحت المراجعة'?'<span style="font-size:.7rem;color:var(--yellow)">مستنية '+_tkEsc(_tkApprover(t))+'</span>':_tkTrail(t)))+'</td></tr>';};
+      +'<td style="text-align:center;white-space:nowrap">'+(!btn&&_tkCanSkipRev(t)?'<button class="q-chip" onclick="_tkReview(\''+_tkEsc(t.id)+'\')">✔ تم المراجعة</button>':'')+(btn?'<button class="q-chip on" onclick="_tkReview(\''+_tkEsc(t.id)+'\')">'+_tkActLbl(t)+'</button> <button class="q-chip" onclick="_tkReturn(\''+_tkEsc(t.id)+'\')">↩ رجّعها</button>':(_tkStatus(t)==='تحت المراجعة'?'<span style="font-size:.7rem;color:var(--yellow)">مستنية '+_tkEsc(_tkApprover(t))+'</span>':_tkTrail(t)))+'</td></tr>';};
   var thd='<thead><tr><th>المهمة</th><th>المسؤول</th><th>التسليم / الانتهاء</th><th>الإنجاز</th><th>الحالة</th><th></th></tr></thead>';
   var LP=_tkLatePlots(),SH=_tkShortages();
   var lp=LP.map(function(x){return '<tr style="cursor:pointer" onclick="openProjectHub(\''+_tkEsc(x.c)+'\')"><td><b>'+_tkEsc(x.n)+'</b></td><td style="text-align:center">'+x.a+'%</td><td style="text-align:center">'+x.pl+'%</td><td style="text-align:center;font-weight:700;color:var(--red)">'+Math.round(x.d)+'%</td></tr>';}).join('');
