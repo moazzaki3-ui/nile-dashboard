@@ -750,6 +750,7 @@ function _initUsersListener(){
     const v=snap.val();
     _fbUsersCache=v?Object.values(v):[];
     try{localStorage.setItem(_UK,JSON.stringify(_fbUsersCache));}catch(e){}
+    try{if(typeof _exAutoEng==='function')_exAutoEng();}catch(e){} // r18j
     // Migrate localStorage users to Firebase on first load (one-time)
     if(_fbUsersCache.length===0){
       try{const old=JSON.parse(localStorage.getItem(_UK)||'[]');if(old.length>0)_saveUsers(old);}catch(e){}
@@ -810,7 +811,7 @@ function _fullAcc(role){return _TO_FULL&&_TO_FULL_ROLES.indexOf(role)>=0;}
 function _isAdm(role){return role==='admin'||_fullAcc(role);}
 // r18g: accounts Moaz removes from the admin tab stay removed, built-in ones included (perm_flags/removed_users, admin-only write)
 function _applyRemovedUsers(o){Object.keys(o||{}).forEach(function(u){if(o[u]&&_REMOVED_USERS.indexOf(u)<0)_REMOVED_USERS.push(u);});
-  try{if(typeof _TK_TEAM!=='undefined')_TK_TEAM=_TK_TEAM.filter(function(t){return _REMOVED_USERS.indexOf(t.u)<0;});}catch(e){}}
+  try{if(typeof _TK_TEAM!=='undefined')_TK_TEAM=_TK_TEAM.filter(function(t){return _REMOVED_USERS.indexOf(t.u)<0;});}catch(e){}try{if(typeof _exPruneEng==='function')_exPruneEng();}catch(e){}}
 try{_applyRemovedUsers(JSON.parse(localStorage.getItem('nile_removed_users')||'{}'));}catch(e){}
 function _initRemovedUsersListener(){if(window._rmUsersInit)return;window._rmUsersInit=true;_DB.ref('/perm_flags/removed_users').on('value',function(s){var v=s.val()||{};try{localStorage.setItem('nile_removed_users',JSON.stringify(v));}catch(e){}_applyRemovedUsers(v);
   try{var a=document.getElementById('tab-admin');if(a&&!a.classList.contains('hidden'))renderAdminPanel();}catch(e){}},function(){});}
@@ -6658,8 +6659,15 @@ function _exSiteUsers(){var fb=(typeof _fbUsersCache!=='undefined'?_fbUsersCache
 function _exLinkedUser(id){var e=_EX.eng[id]||{};if(e.user)return {u:e.user,how:'set'};var m=_exSiteUsers().find(function(x){return String(x.fullname||'').trim()===String(e.name||'').trim();});return m?{u:m.username,how:'name'}:{u:'',how:''};}
 function _exSetUser(id,u){if(!_exIsBoss()||!_EX.eng[id])return;u=String(u||'').trim();if(u)_EX.eng[id].user=u;else delete _EX.eng[id].user;_DB.ref('exec/eng/'+id+'/user').set(u||null).then(function(){_fbOk();}).catch(function(e){_fbErr('exec',e);});try{addChangelog('مهندسين التنفيذ — ربط حساب '+_EX.eng[id].name+(u?' بـ '+u:' اتشال'));}catch(e){}renderExec();}
 function _exInit(){if(_EX_INIT)return;_EX_INIT=true;try{var c=JSON.parse(localStorage.getItem('nile_exec')||'null');if(c)_EX=Object.assign(_EX,c);}catch(e){}
-  ['eng','assign','weekly','sup','sheets','photos','cfg'].forEach(function(k){_DB.ref('exec/'+k).on('value',function(s){_EX[k]=s.val()||{};try{localStorage.setItem('nile_exec',JSON.stringify(_EX));}catch(e){}
+  ['eng','assign','weekly','sup','sheets','photos','cfg'].forEach(function(k){_DB.ref('exec/'+k).on('value',function(s){_EX[k]=s.val()||{};if(k==='eng'){_EX_ENG_LOADED=true;try{_exPruneEng();_exAutoEng();}catch(e){}}try{localStorage.setItem('nile_exec',JSON.stringify(_EX));}catch(e){}
     var el=document.getElementById('tab-exec');if((el&&!el.classList.contains('hidden'))||(typeof _exDelivOn==='function'&&_exDelivOn()))renderExec();},function(e){_fbErr('exec_'+k,e);});});}
+// r18j: every site-engineer account added from the admin tab joins the execution engineers by itself; deleted accounts drop out
+var _EX_ENG_LOADED=false;
+function _exPruneEng(){var o={};Object.keys(_EX.eng||{}).forEach(function(id){var e=_EX.eng[id];if(!(e&&e.user&&_REMOVED_USERS.indexOf(String(e.user))>=0))o[id]=e;});_EX.eng=o;}
+function _exAutoEng(){if(!_EX_ENG_LOADED||!_exIsBoss())return;var have={},names={};Object.keys(_EX.eng||{}).forEach(function(id){var e=_EX.eng[id]||{};if(e.user)have[String(e.user).toLowerCase()]=1;names[String(e.name||'').trim()]=1;});
+  var add={};_exSiteUsers().forEach(function(u){var un=String(u.username||'').trim();if(!un||have[un.toLowerCase()])return;var nm=String(u.fullname||u.name||un).trim();if(names[nm])return;
+    var id='u_'+un.toLowerCase().replace(/[^\w]/g,'_');if(_EX.eng[id])return;add[id]={name:nm,user:un,at:new Date().toISOString(),auto:true};});
+  var ks=Object.keys(add);if(!ks.length)return;ks.forEach(function(id){_EX.eng[id]=add[id];});_DB.ref('exec/eng').update(add).then(function(){_fbOk();}).catch(function(e){_fbErr('exec',e);});}
 function _exToday(){return _dKey(new Date());}
 function _exWeekStart(d){d=d?new Date(d):new Date();d.setHours(0,0,0,0);var diff=(d.getDay()+1)%7;d.setDate(d.getDate()-diff);return _dKey(d);} // الأسبوع بيبدأ السبت
 function _exWeekEnd(ws){var d=new Date(ws);d.setDate(d.getDate()+6);return _dKey(d);}
