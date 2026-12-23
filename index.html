@@ -6248,11 +6248,22 @@ function _tkInit(){if(_TK_INIT)return;_TK_INIT=true;
   _DB.ref('tasks').on('value',function(s){_TK=s.val()||{};try{localStorage.setItem('nile_tasks',JSON.stringify(_TK));}catch(e){}_tkRerender();},function(e){_fbErr('tasks',e);});}
 function _tkRerender(){try{var a=document.getElementById('tab-tasks_mgr');if(a&&!a.classList.contains('hidden'))renderTasksMgr();var b=document.getElementById('tab-tasks_my');if(b&&!b.classList.contains('hidden'))renderTasksMy();}catch(e){}}
 function _tkList(){return Object.keys(_TK).map(function(k){var t=_TK[k];if(t&&!t.id)t.id=k;return t;}).filter(Boolean);}
-function _tkStatus(t){var p=+t.pct||0;if(p>=100)return 'منتهية';if(t.due&&t.due<_tkToday())return 'متأخرة';return p>0?'جارية':'جديدة';}
-function _tkStColor(s){return s==='منتهية'?'var(--green)':s==='متأخرة'?'var(--red)':s==='جارية'?'var(--accent2)':'var(--muted)';}
+// r18k: a task at 100% waits under review until it is approved: Moaz's own tasks by Moaz only, the rest by Eng. El-Husseiny (or Moaz)
+function _tkBossU(){try{return String(_AU.u||'moaz').toLowerCase();}catch(e){return 'moaz';}}
+// r18l: 3 steps — engineer presses تم الإنجاز → El-Husseiny presses تم المراجعة → Moaz presses تم الاعتماد (final, all tasks)
+function _tkApproved(t){return !!(t&&(t.apr||(t.rev&&String(t.rev.by||'').toLowerCase()===_tkBossU())));}
+function _tkStage(t){if(!t||(+t.pct||0)<100)return '';if(_tkApproved(t))return 'done';return t.rev?'apr':'rev';}
+function _tkApprover(t){var g=_tkStage(t);if(g==='rev')return String(t.assignee||'').toLowerCase()==='huseiny'?'اعتماد م. معاذ':'مراجعة م. الحسيني';return 'اعتماد م. معاذ';}
+function _tkCanApprove(t){var g=_tkStage(t);var adm=window._CURRENT_ROLE==='admin';var me=_tkMe();var own=String(t&&t.assignee||'').toLowerCase()==='huseiny';
+  if(g==='rev')return own?adm:(me==='huseiny');if(g==='apr')return adm;return false;}
+function _tkActLbl(t){return _tkStage(t)==='rev'&&!(String(t.assignee||'').toLowerCase()==='huseiny')?'✔ تم المراجعة':'✔ تم الاعتماد';}
+function _tkNm(u){return String(u||'').toLowerCase()===_tkBossU()?'م. معاذ':_tkName(u);}
+function _tkTrail(t){var _tkName=_tkNm;var a=[];if(t.apr&&t.apr.by){if(t.rev&&t.rev.by&&t.rev.by!==t.apr.by)a.push('✔ راجعها '+_tkEsc(_tkName(t.rev.by)));a.push('✔ اعتمدها '+_tkEsc(_tkName(t.apr.by)));}else if(_tkApproved(t))a.push('✔ اعتمدها '+_tkEsc(_tkName(t.rev.by)));return a.length?'<span style="color:var(--green)">'+a.join(' · ')+'</span>':'';}
+function _tkStatus(t){var p=+t.pct||0;if(p>=100)return _tkApproved(t)?'منتهية':'تحت المراجعة';if(t.due&&t.due<_tkToday())return 'متأخرة';return p>0?'جارية':'جديدة';}
+function _tkStColor(s){return s==='منتهية'?'var(--green)':s==='تحت المراجعة'?'var(--yellow)':s==='متأخرة'?'var(--red)':s==='جارية'?'var(--accent2)':'var(--muted)';}
 function _tkOnTime(t){return (+t.pct||0)>=100&&t.due&&String(t.doneAt||'').slice(0,10)<=t.due;}
-function _tkStats(list){var s={n:list.length,open:0,done:0,late:0,avg:0,ontime:0,onPct:null};var sp=0;
-  list.forEach(function(t){var st=_tkStatus(t);sp+=(+t.pct||0);if(st==='منتهية'){s.done++;if(_tkOnTime(t))s.ontime++;}else{s.open++;if(st==='متأخرة')s.late++;}});
+function _tkStats(list){var s={n:list.length,open:0,done:0,late:0,avg:0,ontime:0,onPct:null,rev:0};var sp=0;
+  list.forEach(function(t){var st=_tkStatus(t);sp+=(+t.pct||0);if(st==='منتهية'){s.done++;if(_tkOnTime(t))s.ontime++;}else if(st==='تحت المراجعة'){s.rev++;}else{s.open++;if(st==='متأخرة')s.late++;}});
   s.avg=list.length?Math.round(sp/list.length):0;s.onPct=s.done?Math.round(s.ontime/s.done*100):null;return s;}
 function _tkInMonth(t,m){if(!m)return true;return String(t.due||'').slice(0,7)===m||String(t.start||'').slice(0,7)===m||String(t.doneAt||'').slice(0,7)===m;}
 function _tkProjName(c){if(!c)return '';var p=PROJECTS.find(function(x){return x.code===c;});return p?p.name:c;}
@@ -6281,7 +6292,7 @@ function renderTasksMgr(){
       +'<div style="font-size:.74rem;color:var(--muted);margin:6px 0">مفتوحة <b style="color:var(--text)">'+s.open+'</b> · منتهية <b style="color:var(--green)">'+s.done+'</b> · متأخرة <b style="color:var(--red)">'+s.late+'</b></div>'
       +_tkBar(s.avg)+'<div style="display:flex;justify-content:space-between;font-size:.72rem;margin-top:5px"><span>متوسط الإنجاز <b>'+s.avg+'%</b></span><span>في الميعاد <b>'+(s.onPct==null?'—':s.onPct+'%')+'</b></span></div></div>';}).join('');
   var list=inMon.filter(function(t){return (!F.who||t.assignee===F.who)&&(!F.st||_tkStatus(t)===F.st)&&(!F.q||(String(t.title)+' '+String(t.desc||'')+' '+_tkProjName(t.project)).toLowerCase().indexOf(F.q.toLowerCase())>=0);})
-    .sort(function(a,b){var o={'متأخرة':0,'جارية':1,'جديدة':2,'منتهية':3};return (o[_tkStatus(a)]-o[_tkStatus(b)])||String(a.due||'').localeCompare(String(b.due||''));});
+    .sort(function(a,b){var o={'متأخرة':0,'جارية':1,'جديدة':2,'تحت المراجعة':3,'منتهية':4};return (o[_tkStatus(a)]-o[_tkStatus(b)])||String(a.due||'').localeCompare(String(b.due||''));});
   var E=_TK_EDIT?_TK[_TK_EDIT]||null:null;
   var memOpts=function(sel){return '<option value="">— اختار —</option>'+_tkTeam().map(function(m){return '<option value="'+m.u+'"'+(sel===m.u?' selected':'')+'>'+_tkEsc(m.n)+'</option>';}).join('');};
   var prOpts=function(sel){return ['عالية','متوسطة','عادية'].map(function(p){return '<option'+((sel||'متوسطة')===p?' selected':'')+'>'+p+'</option>';}).join('');};
@@ -6297,7 +6308,7 @@ function renderTasksMgr(){
       +'<td style="font-size:.7rem;color:var(--muted);max-width:200px">'+_tkEsc(t.note||'')+(t.updatedAt?'<div>'+_tkEsc(String(t.updatedAt).slice(0,10))+' · '+_tkEsc(_tkName(t.updatedBy))+'</div>':'')+'</td>'
       +'<td style="white-space:nowrap;text-align:center"><button class="q-chip" onclick="_tkEdit(\''+_tkEsc(t.id)+'\')" title="تعديل">✏️</button> <button class="q-chip" style="color:var(--red)" onclick="_tkDel(\''+_tkEsc(t.id)+'\')" title="حذف">🗑</button></td></tr>';}).join('');
   el.innerHTML='<div class="section-title">🗂️ توزيع مهام المكتب الفني <span style="font-size:.72rem;color:var(--muted);font-weight:400">— بيظهر لمعاذ والحسيني بس</span></div>'
-    +'<div class="kpi-grid" style="margin-bottom:12px">'+_tkKpi(S.n,'إجمالي المهام','var(--accent2)')+_tkKpi(S.open,'⏳ مفتوحة','var(--yellow)')+_tkKpi(S.done,'✅ منتهية','var(--green)')+_tkKpi(S.late,'⚠ متأخرة','var(--red)')+_tkKpi(S.avg+'%','متوسط الإنجاز','var(--accent2)')+_tkKpi(S.onPct==null?'—':S.onPct+'%','الالتزام بالمواعيد','var(--green)')+'</div>'
+    +'<div class="kpi-grid" style="margin-bottom:12px">'+_tkKpi(S.n,'إجمالي المهام','var(--accent2)')+_tkKpi(S.open,'⏳ مفتوحة','var(--yellow)')+_tkKpi(S.rev,'⏳ تحت المراجعة','var(--yellow)')+_tkKpi(S.done,'✅ منتهية','var(--green)')+_tkKpi(S.late,'⚠ متأخرة','var(--red)')+_tkKpi(S.avg+'%','متوسط الإنجاز','var(--accent2)')+_tkKpi(S.onPct==null?'—':S.onPct+'%','الالتزام بالمواعيد','var(--green)')+'</div>'
     +(idle.length?'<div style="background:rgba(234,179,8,.12);border:1px solid rgba(234,179,8,.35);color:var(--yellow);border-radius:10px;padding:8px 14px;font-size:.82rem;margin-bottom:12px">⚠ مالهمش مهام مفتوحة دلوقتي: <b>'+idle.map(_tkEsc).join('، ')+'</b></div>':'')
     +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">'+cards+'</div>'
     +'<div class="form-section" style="margin-bottom:14px"><h3>'+(E?'✏️ تعديل مهمة':'➕ مهمة جديدة')+'</h3>'+projList
@@ -6313,7 +6324,7 @@ function renderTasksMgr(){
     +'<div id="tkMsg" style="font-size:.78rem;margin-top:6px"></div></div>'
     +'<div class="section-title" style="flex-wrap:wrap;gap:8px"><span>📋 كل المهام ('+list.length+')</span><span style="display:inline-flex;gap:8px;flex-wrap:wrap;align-items:center;margin-right:10px">'
     +'<select onchange="_tkSetF(\'who\',this.value)" class="tk-f">'+'<option value="">كل الفريق</option>'+_tkTeam().map(function(m){return '<option value="'+m.u+'"'+(F.who===m.u?' selected':'')+'>'+_tkEsc(m.n)+'</option>';}).join('')+'</select>'
-    +'<select onchange="_tkSetF(\'st\',this.value)" class="tk-f"><option value="">كل الحالات</option>'+['متأخرة','جارية','جديدة','منتهية'].map(function(s){return '<option'+(F.st===s?' selected':'')+'>'+s+'</option>';}).join('')+'</select>'
+    +'<select onchange="_tkSetF(\'st\',this.value)" class="tk-f"><option value="">كل الحالات</option>'+['متأخرة','جارية','جديدة','تحت المراجعة','منتهية'].map(function(s){return '<option'+(F.st===s?' selected':'')+'>'+s+'</option>';}).join('')+'</select>'
     +'<select onchange="_tkSetF(\'mon\',this.value)" class="tk-f">'+monOpts+'</select>'
     +'<input class="tk-f" placeholder="🔍 بحث" value="'+_tkEsc(F.q)+'" onchange="_tkSetF(\'q\',this.value)">'
     +'<button onclick="_tkExport(true)" style="background:rgba(34,197,94,.12);border:1px solid var(--green);color:var(--green);border-radius:8px;padding:5px 14px;font-size:.78rem;font-family:Cairo,sans-serif;cursor:pointer">📤 تصدير Excel</button></span></div>'
@@ -6356,7 +6367,7 @@ function renderTasksMy(){
   var today=_tkToday();
   var pick=mgr?'<select onchange="_TK_MYWHO=this.value;renderTasksMy()" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px;font-family:Cairo,sans-serif;font-size:.78rem;margin-right:10px"><option value="">أنا</option>'+_tkTeam().map(function(m){return '<option value="'+m.u+'"'+(_TK_MYWHO===m.u?' selected':'')+'>'+_tkEsc(m.n)+'</option>';}).join('')+'</select>':'';
   var card=function(t){var st=_tkStatus(t);var col=_tkStColor(st);var dl=t.due?Math.round((new Date(t.due)-new Date(today))/864e5):null;
-    var pOpts='';for(var p=0;p<=100;p+=10)pOpts+='<option value="'+p+'"'+((+t.pct||0)===p?' selected':'')+'>'+p+'%</option>';
+    var pOpts='';for(var p=0;p<=90;p+=10)pOpts+='<option value="'+p+'"'+((+t.pct||0)===p?' selected':'')+'>'+p+'%</option>';
     if((+t.pct||0)%10)pOpts='<option value="'+(+t.pct||0)+'" selected>'+(+t.pct||0)+'%</option>'+pOpts;
     var canUp=who===_tkMe()||mgr;
     return '<div style="background:var(--card);border:1px solid var(--border);border-right:4px solid '+col+';border-radius:12px;padding:12px 14px;margin-bottom:10px">'
@@ -6364,14 +6375,17 @@ function renderTasksMy(){
       +(t.desc?'<div style="font-size:.76rem;color:var(--muted);margin-top:4px">'+_tkEsc(t.desc)+'</div>':'')
       +'<div style="font-size:.74rem;color:var(--muted);margin:6px 0">التسليم <b style="color:var(--text)">'+_tkEsc(t.due||'—')+'</b>'+(dl!=null&&st!=='منتهية'?(dl<0?' · <span style="color:var(--red)">متأخرة '+(-dl)+' يوم</span>':' · فاضل '+dl+' يوم'):'')+' · الأولوية '+_tkEsc(t.priority||'متوسطة')+' · من '+_tkEsc(_tkName(t.createdBy))+'</div>'
       +_tkBar(t.pct,col)
-      +(canUp&&st!=='منتهية'?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center"><select id="tkp_'+_tkEsc(t.id)+'" style="font-size:.76rem">'+pOpts+'</select><input id="tkn_'+_tkEsc(t.id)+'" placeholder="ملاحظة (اختياري)" value="" style="flex:1;min-width:160px;font-size:.76rem;font-family:Cairo,sans-serif"><button class="q-chip on" onclick="_tkMyUpd(\''+_tkEsc(t.id)+'\')">💾 حدّث</button></div>'
+      +(canUp&&st!=='منتهية'&&st!=='تحت المراجعة'?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center"><select id="tkp_'+_tkEsc(t.id)+'" style="font-size:.76rem">'+pOpts+'</select><input id="tkn_'+_tkEsc(t.id)+'" placeholder="ملاحظة (اختياري)" value="" style="flex:1;min-width:160px;font-size:.76rem;font-family:Cairo,sans-serif"><button class="q-chip on" onclick="_tkMyUpd(\''+_tkEsc(t.id)+'\')">💾 حدّث</button><button class="q-chip on" style="background:rgba(34,197,94,.18);border-color:var(--green);color:var(--green)" onclick="_tkDone(\''+_tkEsc(t.id)+'\')">✅ تم الإنجاز</button></div>'
         :'<div style="font-size:.72rem;margin-top:5px">'+(+t.pct||0)+'%'+(t.doneAt?' · خلصت '+_tkEsc(String(t.doneAt).slice(0,10))+(_tkOnTime(t)?' <span style="color:var(--green)">في الميعاد</span>':' <span style="color:var(--yellow)">بعد الميعاد</span>'):'')+'</div>')
+      +(st==='تحت المراجعة'?'<div style="font-size:.76rem;color:var(--yellow);margin-top:6px;font-weight:700">⏳ خلصت ومستنية '+_tkEsc(_tkApprover(t))+(_tkCanApprove(t)?' <button class="q-chip on" onclick="_tkReview(\''+_tkEsc(t.id)+'\')">'+_tkActLbl(t)+'</button> <button class="q-chip" onclick="_tkReturn(\''+_tkEsc(t.id)+'\')">↩ رجّعها</button>':'')+'</div>'+(t.rev&&t.rev.by&&_tkStage(t)==='apr'?'<div style="font-size:.7rem;color:var(--green);margin-top:3px">✔ راجعها '+_tkEsc(_tkName(t.rev.by))+'</div>':''):'')
+      +(st==='منتهية'?'<div style="font-size:.72rem;margin-top:5px">'+_tkTrail(t)+'</div>':'')
+      +(t.ret&&t.ret.why&&st!=='منتهية'&&st!=='تحت المراجعة'?'<div style="font-size:.72rem;color:var(--red);margin-top:5px">↩ رجعت من '+_tkEsc(_tkName(t.ret.by))+': '+_tkEsc(t.ret.why)+'</div>':'')
       +(t.note?'<div style="font-size:.72rem;color:var(--muted);margin-top:5px">📝 '+_tkEsc(t.note)+'</div>':'')+'</div>';};
   var mv=mgr&&!_TK_MYWHO;
   el.innerHTML='<div class="section-title" style="flex-wrap:wrap;gap:8px"><span>✅ مهامي — '+_tkEsc(_tkName(who))+'</span>'+pick
     +'<button onclick="'+(mv?'_tkMgrExport()':'_tkExport(false)')+'" style="background:rgba(34,197,94,.12);border:1px solid var(--green);color:var(--green);border-radius:8px;padding:5px 14px;font-size:.78rem;font-family:Cairo,sans-serif;cursor:pointer;margin-right:auto">📤 تصدير Excel</button></div>'
     +(mv?_tkMgrHtml()+(mine.length?'<div class="section-title">🙋 مهام عليا أنا</div>':''):'')
-    +(mv&&!mine.length?'':'<div class="kpi-grid" style="margin-bottom:12px">'+_tkKpi(S.open,'⏳ مفتوحة','var(--yellow)')+_tkKpi(S.late,'⚠ متأخرة','var(--red)')+_tkKpi(S.done,'✅ منتهية','var(--green)')+_tkKpi(S.avg+'%','متوسط الإنجاز','var(--accent2)')+_tkKpi(S.onPct==null?'—':S.onPct+'%','في الميعاد','var(--green)')+'</div>')
+    +(mv&&!mine.length?'':'<div class="kpi-grid" style="margin-bottom:12px">'+_tkKpi(S.open,'⏳ مفتوحة','var(--yellow)')+_tkKpi(S.late,'⚠ متأخرة','var(--red)')+_tkKpi(S.rev,'⏳ تحت المراجعة','var(--yellow)')+_tkKpi(S.done,'✅ منتهية','var(--green)')+_tkKpi(S.avg+'%','متوسط الإنجاز','var(--accent2)')+_tkKpi(S.onPct==null?'—':S.onPct+'%','في الميعاد','var(--green)')+'</div>')
     +(open.length?open.map(card).join(''):(mv&&!mine.length?'':'<div style="color:var(--muted);font-size:.85rem;padding:14px 0">مفيش مهام مفتوحة عليك دلوقتي.</div>'))
     +(done.length?'<details style="margin-top:12px"><summary style="cursor:pointer;color:var(--muted);font-size:.82rem">✅ المهام المنتهية ('+done.length+')</summary><div style="margin-top:8px">'+done.map(card).join('')+'</div></details>':'');
 }
@@ -6381,7 +6395,7 @@ function _tkMyUpd(id){var t=_TK[id];if(!t)return;var me=_tkMe();if(t.assignee!==
   var lg=Array.isArray(t.log)?t.log.slice(-19):[];lg.push({at:now,by:me,pct:pct,note:note||''});up.log=lg;
   _DB.ref('tasks/'+id).update(up).then(function(){_fbOk();}).catch(function(e){_fbErr('tasks',e);});
   Object.keys(up).forEach(function(k){if(up[k]==null)delete t[k];else t[k]=up[k];});
-  try{addChangelog('المهام — '+_tkName(me)+' حدّث "'+t.title+'" لـ '+pct+'%');}catch(e){}renderTasksMy();}
+  try{addChangelog('المهام — '+_tkName(me)+(pct>=100&&!t.rev?' خلّص "'+t.title+'" وبعتها للاعتماد':' حدّث "'+t.title+'" لـ '+pct+'%'));}catch(e){}renderTasksMy();}
 function _tkExport(all){if(typeof XLSX==='undefined'){alert('مكتبة Excel ماتحمّلتش، اعمل تحديث للصفحة');return;}
   var L=_tkList();var mgr=_tkIsMgr();
   if(!all||!mgr){var who=mgr&&_TK_MYWHO?_TK_MYWHO:_tkMe();L=L.filter(function(t){return t.assignee===who;});}
@@ -6480,7 +6494,7 @@ function _licExport(){if(typeof XLSX==='undefined'){alert('مكتبة Excel ما
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sum),'ملخص');XLSX.writeFile(wb,'رسومات_تراخيص_'+_tkToday()+'.xlsx');}
 // ---------- r14b: مهامي للمديرين = متابعة المهام + القطع المتأخرة + عجز المخازن ----------
 function _tkFollowList(){var me=_tkMe();var adm=window._CURRENT_ROLE==='admin';
-  return _tkList().filter(function(t){return t.assignee!==me&&(adm||t.createdBy===me);});}
+  return _tkList().filter(function(t){return t.assignee!==me&&(adm||t.createdBy===me||(me==='huseiny'&&_tkStage(t)!==''));});}
 function _tkLatePlots(){var out=[];try{(ACTIVE_CODES||[]).forEach(function(c){var u=(UPDATES||[]).find(function(x){return x.code===c;});if(!u)return;var pl=_plannedPct(u);if(pl==null)return;var a=+u.pct||0;var d=a-pl;if(d<-5)out.push({c:c,n:u.name||_tkProjName(c),a:a,pl:pl,d:d});});}catch(e){}
   return out.sort(function(x,y){return x.d-y.d;});}
 function _tkShortages(){var out=[],seen={};
@@ -6488,32 +6502,46 @@ function _tkShortages(){var out=[],seen={};
   try{var m={};(_WAREHOUSE_DATA||[]).forEach(function(d){var k=String(d.item||'').trim().toLowerCase();if(!k)return;var o=m[k]||(m[k]={n:d.item,b:0,u:d.unit||''});o.b+=(d.type==='توريد'?1:-1)*(+d.qty||0);});
     Object.keys(m).forEach(function(k){if(!seen[k]&&m[k].b<-0.001)out.push({n:m[k].n,b:m[k].b,u:m[k].u,min:null,st:'الرصيد بالسالب',lvl:3});});}catch(e){}
   return out.sort(function(a,b){return b.lvl-a.lvl||a.b-b.b;});}
-function _tkReview(id){if(!_tkIsMgr()||!_TK[id])return;var r={by:_tkMe(),at:new Date().toISOString()};_TK[id].rev=r;
-  _DB.ref('tasks/'+id+'/rev').set(r).then(function(){_fbOk();}).catch(function(e){_fbErr('tasks',e);});renderTasksMy();}
+function _tkReview(id){var t=_TK[id];if(!t||!_tkCanApprove(t))return;var g=_tkStage(t);var r={by:_tkMe(),at:new Date().toISOString()};var up={ret:null},w;
+  if(g==='rev'&&String(t.assignee||'').toLowerCase()!=='huseiny'){up.rev=r;w=' راجع ';}else{up.apr=r;if(!t.rev)up.rev=r;w=' اعتمد ';}
+  Object.keys(up).forEach(function(k){if(up[k]==null)delete t[k];else t[k]=up[k];});
+  _DB.ref('tasks/'+id).update(up).then(function(){_fbOk();}).catch(function(e){_fbErr('tasks',e);});try{addChangelog('المهام — '+_tkNm(_tkMe())+w+'"'+t.title+'" بتاعة '+_tkName(t.assignee));}catch(e){}_tkRerender();}
+function _tkDone(id){var t=_TK[id];if(!t)return;var me=_tkMe();if(t.assignee!==me&&!_tkIsMgr())return;if(!confirm('تأكيد إنك خلصت "'+t.title+'"؟ هتروح لـ م. الحسيني يراجعها'))return;
+  var ns=document.getElementById('tkn_'+id);var note=ns?String(ns.value||'').trim():'';var now=new Date().toISOString();
+  var lg=Array.isArray(t.log)?t.log.slice(-19):[];lg.push({at:now,by:me,pct:100,note:'تم الإنجاز'+(note?': '+note:'')});
+  var up={pct:100,doneAt:t.doneAt||now,updatedAt:now,updatedBy:me,log:lg,rev:null,apr:null,ret:null};if(note)up.note=note;
+  _DB.ref('tasks/'+id).update(up).then(function(){_fbOk();}).catch(function(e){_fbErr('tasks',e);});Object.keys(up).forEach(function(k){if(up[k]==null)delete t[k];else t[k]=up[k];});
+  try{addChangelog('المهام — '+_tkName(me)+' خلّص "'+t.title+'" وبعتها للمراجعة');}catch(e){}_tkRerender();}
+function _tkReturn(id){var t=_TK[id];if(!t||!_tkCanApprove(t))return;var why=prompt('ليه بترجّعها؟ (هتظهر للمهندس)','');if(why===null)return;why=String(why).trim().slice(0,300);
+  var me=_tkMe(),now=new Date().toISOString();var lg=Array.isArray(t.log)?t.log.slice(-19):[];lg.push({at:now,by:me,pct:90,note:'رجعت للتعديل'+(why?': '+why:'')});
+  var up={pct:90,doneAt:null,rev:null,apr:null,ret:{by:me,at:now,why:why},note:'↩ رجعت للتعديل'+(why?': '+why:''),log:lg,updatedAt:now,updatedBy:me};
+  _DB.ref('tasks/'+id).update(up).then(function(){_fbOk();}).catch(function(e){_fbErr('tasks',e);});Object.keys(up).forEach(function(k){if(up[k]==null)delete t[k];else t[k]=up[k];});
+  try{addChangelog('المهام — '+_tkName(me)+' رجّع "'+t.title+'" لـ '+_tkName(t.assignee)+' للتعديل');}catch(e){}_tkRerender();}
 function _tkMgrHtml(){var F=_tkFollowList();var today=_tkToday();
-  var open=F.filter(function(t){return _tkStatus(t)!=='منتهية';}).sort(function(a,b){var o={'متأخرة':0,'جارية':1,'جديدة':2};return (o[_tkStatus(a)]-o[_tkStatus(b)])||String(a.due||'').localeCompare(String(b.due||''));});
-  var toRev=F.filter(function(t){return _tkStatus(t)==='منتهية'&&!t.rev;});var revd=F.filter(function(t){return _tkStatus(t)==='منتهية'&&t.rev;});
+  var open=F.filter(function(t){var x=_tkStatus(t);return x!=='منتهية'&&x!=='تحت المراجعة';}).sort(function(a,b){var o={'متأخرة':0,'جارية':1,'جديدة':2};return (o[_tkStatus(a)]-o[_tkStatus(b)])||String(a.due||'').localeCompare(String(b.due||''));});
+  var toRev=F.filter(function(t){return _tkStatus(t)==='تحت المراجعة'&&_tkCanApprove(t);});var waitO=F.filter(function(t){return _tkStatus(t)==='تحت المراجعة'&&!_tkCanApprove(t);});var revd=F.filter(function(t){return _tkStatus(t)==='منتهية';});
   var late=open.filter(function(t){return _tkStatus(t)==='متأخرة';}).length;
   var line=function(t,btn){var st=_tkStatus(t),col=_tkStColor(st);var dl=t.due?Math.round((new Date(t.due)-new Date(today))/864e5):null;
     return '<tr><td><b>'+_tkEsc(t.title)+'</b>'+(t.project?'<span style="font-size:.7rem;color:var(--accent2)"> · '+_tkEsc(_tkProjName(t.project))+'</span>':'')+(t.note?'<div style="font-size:.7rem;color:var(--muted)">📝 '+_tkEsc(t.note)+'</div>':'')+'</td>'
       +'<td style="white-space:nowrap">'+_tkEsc(_tkName(t.assignee))+'</td><td style="white-space:nowrap;font-size:.74rem">'+_tkEsc(t.due||'')+(dl!=null&&st!=='منتهية'?'<div style="font-size:.68rem;color:'+(dl<0?'var(--red)':'var(--muted)')+'">'+(dl<0?'متأخرة '+(-dl)+' يوم':'فاضل '+dl+' يوم')+'</div>':'')+(st==='منتهية'&&t.doneAt?'<div style="font-size:.68rem;color:'+(_tkOnTime(t)?'var(--green)':'var(--yellow)')+'">خلصت '+_tkEsc(String(t.doneAt).slice(0,10))+'</div>':'')+'</td>'
       +'<td style="min-width:100px">'+_tkBar(t.pct,col)+'<div style="font-size:.7rem;text-align:center">'+(+t.pct||0)+'%</div></td><td style="text-align:center;font-size:.74rem;font-weight:700;color:'+col+'">'+st+'</td>'
-      +'<td style="text-align:center">'+(btn?'<button class="q-chip on" onclick="_tkReview(\''+_tkEsc(t.id)+'\')">✔ راجعتها</button>':'')+'</td></tr>';};
+      +'<td style="text-align:center;white-space:nowrap">'+(btn?'<button class="q-chip on" onclick="_tkReview(\''+_tkEsc(t.id)+'\')">'+_tkActLbl(t)+'</button> <button class="q-chip" onclick="_tkReturn(\''+_tkEsc(t.id)+'\')">↩ رجّعها</button>':(_tkStatus(t)==='تحت المراجعة'?'<span style="font-size:.7rem;color:var(--yellow)">مستنية '+_tkEsc(_tkApprover(t))+'</span>':_tkTrail(t)))+'</td></tr>';};
   var thd='<thead><tr><th>المهمة</th><th>المسؤول</th><th>التسليم / الانتهاء</th><th>الإنجاز</th><th>الحالة</th><th></th></tr></thead>';
   var LP=_tkLatePlots(),SH=_tkShortages();
   var lp=LP.map(function(x){return '<tr style="cursor:pointer" onclick="openProjectHub(\''+_tkEsc(x.c)+'\')"><td><b>'+_tkEsc(x.n)+'</b></td><td style="text-align:center">'+x.a+'%</td><td style="text-align:center">'+x.pl+'%</td><td style="text-align:center;font-weight:700;color:var(--red)">'+Math.round(x.d)+'%</td></tr>';}).join('');
   var sh=SH.map(function(x){return '<tr style="cursor:pointer" onclick="showTab(\'warehouse\')"><td><b>'+_tkEsc(x.n)+'</b></td><td style="text-align:center;color:'+(x.lvl>=2?'var(--red)':'var(--yellow)')+'">'+_tkFmt(x.b)+' '+_tkEsc(x.u)+'</td><td style="text-align:center">'+(x.min!=null?_tkFmt(x.min):'—')+'</td><td style="font-size:.74rem;color:'+(x.lvl>=2?'var(--red)':'var(--yellow)')+'">'+_tkEsc(x.st)+'</td></tr>';}).join('');
   var box=function(title,inner){return '<div class="chart-card" style="flex:1;min-width:300px"><div style="font-weight:700;margin-bottom:8px">'+title+'</div>'+inner+'</div>';};
-  return '<div class="kpi-grid" style="margin-bottom:12px">'+_tkKpi(open.length,'📌 مهام بتابعها','var(--accent2)')+_tkKpi(late,'⚠ متأخرة','var(--red)')+_tkKpi(toRev.length,'✅ خلصت ومستنية مراجعتك','var(--green)')+_tkKpi(LP.length,'⏱ قطع متأخرة عن البرنامج','var(--red)')+_tkKpi(SH.length,'🏭 عجز مخازن','var(--yellow)')+'</div>'
+  return '<div class="kpi-grid" style="margin-bottom:12px">'+_tkKpi(open.length,'📌 مهام بتابعها','var(--accent2)')+_tkKpi(late,'⚠ متأخرة','var(--red)')+_tkKpi(toRev.length,'⏳ مستنية مراجعتك/اعتمادك','var(--yellow)')+_tkKpi(LP.length,'⏱ قطع متأخرة عن البرنامج','var(--red)')+_tkKpi(SH.length,'🏭 عجز مخازن','var(--yellow)')+'</div>'
     +'<div class="section-title" style="margin-top:4px">📊 مختصر اليوم</div><div style="display:flex;gap:12px;flex-wrap:wrap;margin:0 0 14px">'
     +box('⏱ القطع المتأخرة عن البرنامج الزمني ('+LP.length+')',LP.length?'<div style="overflow:auto;max-height:340px"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr><th>القطعة</th><th>منجز</th><th>مخطط</th><th>الفرق</th></tr></thead><tbody>'+lp+'</tbody></table></div>':'<div style="color:var(--green);font-size:.82rem">✅ مفيش قطع متأخرة أكتر من 5% عن الخطة</div>')
     +box('🏭 عجز المخازن ('+SH.length+')',SH.length?'<div style="overflow:auto;max-height:340px"><table class="project-table" style="width:100%;font-size:.78rem"><thead><tr><th>الصنف</th><th>الرصيد</th><th>الحد الأدنى</th><th></th></tr></thead><tbody>'+sh+'</tbody></table></div>':'<div style="color:var(--green);font-size:.82rem">✅ مفيش أصناف تحت الحد الأدنى</div>')
     +'</div>'
     +'<div class="section-title" style="margin-top:4px">📌 متابعة المهام اللي اتوزعت</div>'
-    +(toRev.length?'<div class="chart-card" style="margin-bottom:10px"><div style="font-weight:700;margin-bottom:6px;color:var(--green)">✅ خلصت ومستنية مراجعتك ('+toRev.length+')</div><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.8rem">'+thd+'<tbody>'+toRev.map(function(t){return line(t,true);}).join('')+'</tbody></table></div></div>':'')
+    +(toRev.length?'<div class="chart-card" style="margin-bottom:10px"><div style="font-weight:700;margin-bottom:6px;color:var(--yellow)">⏳ خلصت ومستنياك ('+toRev.length+')</div><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.8rem">'+thd+'<tbody>'+toRev.map(function(t){return line(t,true);}).join('')+'</tbody></table></div></div>':'')
     +(open.length?'<div class="chart-card" style="margin-bottom:10px"><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.8rem">'+thd+'<tbody>'+open.map(function(t){return line(t,false);}).join('')+'</tbody></table></div></div>'
       :'<div style="color:var(--muted);font-size:.82rem;padding:8px 0 12px">مفيش مهام مفتوحة بتتابعها. أي مهمة تتوزع على حد هتظهر هنا لحد ما تخلص وتراجعها.</div>')
-    +(revd.length?'<details style="margin-bottom:12px"><summary style="cursor:pointer;color:var(--muted);font-size:.8rem">اتراجعت ('+revd.length+')</summary><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.78rem">'+thd+'<tbody>'+revd.map(function(t){return line(t,false);}).join('')+'</tbody></table></div></details>':'')
+    +(waitO.length?'<div class="chart-card" style="margin-bottom:10px"><div style="font-weight:700;margin-bottom:6px;color:var(--muted)">⏳ خلصت ومستنية خطوة من حد تاني ('+waitO.length+')</div><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.8rem">'+thd+'<tbody>'+waitO.map(function(t){return line(t,false);}).join('')+'</tbody></table></div></div>':'')
+    +(revd.length?'<details style="margin-bottom:12px"><summary style="cursor:pointer;color:var(--muted);font-size:.8rem">اتعتمدت ('+revd.length+')</summary><div style="overflow-x:auto"><table class="project-table" style="width:100%;font-size:.78rem">'+thd+'<tbody>'+revd.map(function(t){return line(t,false);}).join('')+'</tbody></table></div></details>':'')
     ;}
 function _tkMgrExport(){if(typeof XLSX==='undefined'){alert('مكتبة Excel ماتحمّلتش، اعمل تحديث للصفحة');return;}var wb=XLSX.utils.book_new();
   var F=_tkFollowList();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['المهمة','المشروع','المسؤول','وزّعها','التسليم','خلصت','الإنجاز %','الحالة','اتراجعت','آخر ملاحظة']].concat(F.map(function(t){return [t.title||'',_tkProjName(t.project),_tkName(t.assignee),_tkName(t.createdBy),t.due||'',String(t.doneAt||'').slice(0,10),+t.pct||0,_tkStatus(t),t.rev?String(t.rev.at).slice(0,10):'',t.note||''];}))),'متابعة المهام');/*f*/
